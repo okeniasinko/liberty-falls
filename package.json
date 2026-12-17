@@ -1,0 +1,26 @@
+{
+  "name": "liberty-falls",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "description": "5v5 territory MOBA in a ruined city",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "simulate": "node tools/simulate.mjs",
+    "pack": "node tools/pack.mjs",
+    "deploy": "npm run pack && npx wrangler@4.173.1 deploy",
+    "statue": "node tools/build-statue.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@fontsource/lilita-one": "^5.3.1",
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

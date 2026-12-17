@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Liberty Falls</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a2230'/><path d='M5 22h22v4H5zM8 20l-4-9 7 5 2-10 3 9 3-9 2 10 7-5-4 9z' fill='%237fc4ad'/></svg>">
+<link rel="stylesheet" href="/client/style.css">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="over"></canvas>
+
+<div id="hud" hidden>
+  <div id="tl"><canvas id="map" width="440" height="440" aria-label="Minimap"></canvas><div id="boss"></div></div>
+  <div id="top">
+    <div class="side t0"><div class="bases" id="b0"></div><b id="k0">0</b></div>
+    <div id="clock">0:00</div>
+    <div class="side t1"><b id="k1">0</b><div class="bases" id="b1"></div></div>
+  </div>
+  <div id="city"><span id="cityName"></span><i><em id="cityBar"></em></i><span id="cityNote"></span></div>
+  <div id="feed" aria-live="polite"></div>
+  <div id="banner"></div>
+  <div id="prompt" hidden></div>
+  <div id="toast"></div>
+  <div id="hide" hidden>Hidden from the enemy</div>
+  <div id="bottom">
+    <div id="res"></div>
+    <div id="vitals">
+      <div id="buffs"></div>
+      <div class="row"><div id="lv">1</div><div class="bars"><div class="bar hp"><i id="hp"></i><s id="sh"></s><span id="hpT"></span></div><div class="bar xp"><i id="xp"></i></div></div></div>
+      <div id="gadgets"></div>
+    </div>
+    <div id="skills">
+      <button class="sk weapon" id="kWeapon"><img alt=""><i class="dur"><em></em></i><kbd>Q</kbd></button>
+      <button class="sk" id="kDodge"><svg viewBox="0 0 48 48"><path d="M8 10l14 14L8 38M24 10l14 14-14 14" /></svg><i class="cd"></i><b></b><kbd>Space</kbd></button>
+      <button class="sk big" id="kUlt"><svg viewBox="0 0 48 48"><path id="ultIcon" d="" /></svg><i class="cd"></i><b></b><kbd>R</kbd></button>
+      <button class="sk big touch" id="kAtk"><svg viewBox="0 0 48 48"><path d="M10 38l16-16M22 10l16 16M30 8l10 10-12 4-2-2z" /></svg></button>
+      <button class="sk touch" id="kUse"><svg viewBox="0 0 48 48"><path d="M16 26V12a4 4 0 018 0v12l10 3v9l-4 6H18l-8-12z" /></svg></button>
+    </div>
+  </div>
+  <div id="menuBtns"><button id="oShop">Upgrades <span id="tok"></span><kbd>C</kbd></button><button id="oRecall">Recall <kbd>B</kbd></button><button id="oFix">Fix weapon <kbd>V</kbd></button><button id="oInvite" hidden>Copy invite</button><button id="oHelp">Help <kbd>H</kbd></button><button id="oMute">Sound on</button></div>
+  <div id="stick"><i></i></div>
+  <div id="dead" hidden><p>You are down</p><b id="resp"></b><small id="respWhy"></small></div>
+  <section id="shop" class="panel" hidden></section>
+  <section id="score" class="panel" hidden></section>
+  <section id="help" class="panel" hidden></section>
+</div>
+
+<div id="start">
+  <div id="pick">
+    <h1>Liberty Falls</h1>
+    <p class="lead">Two factions, five survivors each, one drowned city. Strip their bases, feed your own, then bring down the enemy Main Base.</p>
+    <div class="form">
+      <label>Name <input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+      <div class="seg" id="team" role="radiogroup" aria-label="Faction"></div>
+    </div>
+    <div class="form" id="modeRow" hidden>
+      <div class="seg" id="mode" role="radiogroup" aria-label="Match"><button role="radio" data-m="bots">Play with bots</button><button role="radio" data-m="friends">Play with friends</button></div>
+      <div id="inviteRow" hidden><input id="invite" readonly aria-label="Invite link"><button id="copy">Copy invite</button></div>
+    </div>
+    <div id="roles" role="radiogroup" aria-label="Role"></div>
+    <div id="roleInfo"></div>
+    <div class="go"><button id="play">Enter the ruins</button><span id="slots">Connecting…</span></div>
+  </div>
+</div>
+<div id="load"><b>Liberty Falls</b><span id="loadT">Raising the ruins…</span></div>
+<script type="module" src="/client/main.js"></script>
+</body>
+</html>

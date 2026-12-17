@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+# built by npm run pack; kept out so two people never clash over them
+play/
+site/
+.dev.vars
+.env*
+*.log
+.claude/settings.local.json
