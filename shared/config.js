@@ -89,7 +89,7 @@ export const ITEM_SLOTS = 6;
 // Weapon tiers, also at the workbench: each adds 12% damage and fully repairs.
 export const TIER_COST = [{ metal: 3, scrap: 2, wires: 1 }, { metal: 5, scrap: 3, wires: 2, energy: 2 }];
 export const TIER_DMG = 0.12;
-// The Main Base heals its own side within HEAL_R. The rate grows with the supplies its trucks brought lately.
+// The Main Base, where you respawn, is the only place that heals: its own side, within r. The rate grows with the supplies its trucks brought lately.
 export const BASE_HEAL = { r: 16, min: 0.025, per: 0.0011, max: 0.12, halfLife: 90, start: 80 };
 // What carrying each part is for (shown in the HUD).
 export const RES_INFO = {
@@ -102,22 +102,20 @@ export const RES_INFO = {
 // Towers aim with a turret head; level raises damage 15% and health 22% per level.
 export const STRUCT = {
   main:    { name: 'Main Base', hp: 20000, r: 7.5, dmg: 300, rate: 0.9, range: 18, speed: 30 },
-  oil:     { name: 'Oil Base', hp: 7000, r: 4 },
-  farm:    { name: 'Farm', hp: 6600, r: 4 },
-  weapons: { name: 'Weapons Base', hp: 7000, r: 4 },
-  power:   { name: 'Energy Base', hp: 6800, r: 4 },
-  mini:    { name: 'Mini Tower', hp: 1900, r: 1.3, dmg: 62, rate: 1.0, range: 12, speed: 34 }, // oil: weak, but five of them
-  small:   { name: 'Gun Tower', hp: 2300, r: 1.4, dmg: 62, rate: 1.0, range: 12, speed: 34 },  // weapons: same damage, four of them
-  mage:    { name: 'Mage Tower', hp: 6200, r: 1.9, dmg: 235, rate: 0.65, range: 14, speed: 20, aoe: 3, slow: 0.3 },
-  volt:    { name: 'Volt Tower', hp: 6800, r: 1.9, dmg: 225, rate: 0.8, range: 14, speed: 40 },
-  mid:     { name: 'Mid Tower', hp: 8600, r: 2.1, dmg: 225, rate: 0.8, range: 14, speed: 34, second: 62 }, // volt cannon + oil gun
+  // The main building of each outer base is its big tower, each with its own kind of shot.
+  oil:     { name: 'Oil Base', hp: 8200, r: 4, dmg: 200, rate: 0.7, range: 15, speed: 22, aoe: 2.6, shot: 'Fireballs that burst on landing.' },
+  farm:    { name: 'Farm', hp: 7800, r: 4, dmg: 200, rate: 0.65, range: 15, speed: 20, aoe: 3, slow: 0.3, shot: 'Spore pods that burst and slow.' },
+  weapons: { name: 'Weapons Base', hp: 8200, r: 4, dmg: 125, rate: 1.35, range: 15, speed: 36, shot: 'A fast cannon.' },
+  power:   { name: 'Energy Base', hp: 8000, r: 4, dmg: 215, rate: 0.8, range: 15, speed: 40, shot: 'Heavy bolts that rarely miss.' },
+  small:   { name: 'Watchtower', hp: 2500, r: 1.5, dmg: 80, rate: 1.0, range: 12.5, speed: 34 }, // two beside every outer base
+  mid:     { name: 'Mid Tower', hp: 8600, r: 2.1, dmg: 225, rate: 0.8, range: 14, speed: 34, second: 62 }, // cannon plus a second gun
   sentry:  { name: 'Sentry', hp: 900, r: 0.8, dmg: 70, rate: 2, range: 11, speed: 40 },
 };
 
 // What a living base gives its whole faction (per base level, level 1 to 3).
 export const BASE_BONUS = {
   oil:     { text: 'move speed', per: 0.03 },
-  farm:    { text: 'health regen', per: 0.004 },
+  farm:    { text: 'home healing', per: 0.015 },
   weapons: { text: 'damage', per: 0.05 },
   power:   { text: 'cooldowns', per: 0.05 },
 };
@@ -138,19 +136,19 @@ export const RULES = {
 };
 
 export const MOBS = {
-  goblin: { name: 'Swarm Goblin', hp: 430, dmg: 30, rate: 1, range: 2.1, speed: 7.6, r: 0.6, xp: 28, aggro: 9 },
-  brute:  { name: 'Swarm Brute', hp: 1500, dmg: 85, rate: 0.7, range: 2.8, speed: 6.4, r: 1.1, xp: 80, aggro: 9 },
-  crab:   { name: 'Bin Crab', hp: 2000, dmg: 85, rate: 0.8, range: 2.8, speed: 6.5, r: 1.2, xp: 110, aggro: 6, buff: 'shell' },
-  hound:  { name: 'Rust Hound', hp: 1900, dmg: 110, rate: 1, range: 2.6, speed: 8, r: 1.1, xp: 120, aggro: 6, buff: 'fury' },
-  golem:  { name: 'Tyre Golem', hp: 2900, dmg: 130, rate: 0.6, range: 3.2, speed: 5.6, r: 1.6, xp: 150, aggro: 6, buff: 'moss' },
-  wisp:   { name: 'Wire Wisp', hp: 1700, dmg: 95, rate: 0.9, range: 8, speed: 6.8, r: 1, xp: 110, aggro: 6, buff: 'wire', shot: true },
+  goblin: { name: 'Swarm Grinner', hp: 430, dmg: 30, rate: 1, range: 2.1, speed: 7.6, r: 0.6, xp: 28, aggro: 9 },
+  brute:  { name: 'Swarm Lug', hp: 1500, dmg: 85, rate: 0.7, range: 2.8, speed: 6.4, r: 1.1, xp: 80, aggro: 9 },
+  crab:   { name: 'Maw Crab', hp: 2000, dmg: 85, rate: 0.8, range: 2.8, speed: 6.5, r: 1.2, xp: 110, aggro: 6, buff: 'shell' },
+  hound:  { name: 'Gnasher', hp: 1900, dmg: 110, rate: 1, range: 2.6, speed: 8, r: 1.1, xp: 120, aggro: 6, buff: 'fury' },
+  golem:  { name: 'Thatch Walker', hp: 2900, dmg: 130, rate: 0.6, range: 3.2, speed: 5.6, r: 1.6, xp: 150, aggro: 6, buff: 'moss' },
+  wisp:   { name: 'Knot Wisp', hp: 1700, dmg: 95, rate: 0.9, range: 8, speed: 6.8, r: 1, xp: 110, aggro: 6, buff: 'wire', shot: true },
   dragon: { name: 'Mystic Dragon', hp: 11500, dmg: 250, rate: 0.6, range: 11, speed: 0, r: 4, xp: 420, aggro: 12, shot: true, aoe: 3.2, first: 180, again: 210 },
   titan:  { name: 'Scrap Titan', hp: 9000, dmg: 280, rate: 0.5, range: 9, speed: 0, r: 3.6, xp: 320, aggro: 11, aoe: 4, first: 120, again: 180 },
 };
 export const BUFFS = {
   shell:  { name: 'Shell', desc: '18% less damage taken' },
   fury:   { name: 'Fury', desc: '18% more damage' },
-  moss:   { name: 'Moss', desc: 'Steady healing' },
+  moss:   { name: 'Moss', desc: 'A shield worth 12% of your health grows back every 10 s' },
   wire:   { name: 'Live Wire', desc: 'Skills recharge 25% faster' },
   mystic: { name: 'Mystic Power', desc: '+0.8x base attack on every hit' },
   siege:  { name: 'Wrecking Crew', desc: '60% more damage to buildings' },

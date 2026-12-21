@@ -91,7 +91,7 @@ export class Game {
   bonus(team, type) { const b = this.base(team, type); return b && b.alive ? BASE_BONUS[type].per * b.level : 0; }
   has(h, b) { return (h.buffs[b] || 0) > this.t; }
   stat(h, k) { let s = 0; for (const i of h.items) s += ITEMS[i][k] || 0; return s; }
-  healRate(team) { const f = this.bases.reduce((s, b) => s + (b.team === team && b.alive ? b.flow : 0), 0); return BASE_HEAL.min + Math.min(BASE_HEAL.max, f * BASE_HEAL.per); }
+  healRate(team) { const f = this.bases.reduce((s, b) => s + (b.team === team && b.alive ? b.flow : 0), 0); return BASE_HEAL.min + this.bonus(team, 'farm') + Math.min(BASE_HEAL.max, f * BASE_HEAL.per); }
   atBench(h) { const m = this.base(h.team, 'main'); return h.dead || (m.alive && dist(h, m) < BASE_HEAL.r); }
   loot(h, n) { for (let i = 0; i < n; i++) this.gain(h, pick(RES), 1); }
   cdMul(h) { return Math.max(0.42, (1 - RULES.cooldownPerLevel * (h.lv - 1)) * (1 - this.stat(h, 'cd')) * (1 - this.bonus(h.team, 'power')) * (this.has(h, 'wire') ? 0.8 : 1)); }
@@ -572,10 +572,9 @@ export class Game {
     if (h.reloadAt && t >= h.reloadAt) this.endReload(h);
     h.atkCd -= dt; h.dodgeCd = Math.max(0, h.dodgeCd - dt); h.ultCd = Math.max(0, h.ultCd - dt); h.useCd -= dt;
     this.giveXp(h, 2.2 * dt);
-    let regen = 0.003 + this.bonus(h.team, 'farm') + (this.has(h, 'moss') ? 0.012 : 0);
-    if (t - h.lastHurt < 4) regen *= 0.4;
-    const home = this.base(h.team, 'main'); if (home.alive && dist(h, home) < BASE_HEAL.r) regen += this.healRate(h.team);
-    h.hp = Math.min(h.maxHp, h.hp + h.maxHp * regen * dt);
+    const home = this.base(h.team, 'main'); // the only place on the map that heals
+    if (home.alive && dist(h, home) < BASE_HEAL.r) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * this.healRate(h.team) * dt);
+    if (this.has(h, 'moss') && t >= (h.nextMoss || 0)) { h.nextMoss = t + 10; if (h.shieldUntil < t || h.shield < h.maxHp * 0.12) { h.shield = h.maxHp * 0.12; h.shieldUntil = t + 10; } }
     if (h.dash) return this.stepDash(h, dt);
     if (h.stunUntil > t) { h.recall = 0; return; }
     const L = Math.hypot(I.mx, I.mz);
@@ -630,7 +629,7 @@ export class Game {
     const k = (s.dmgK || 1) * (1 + ((s.base ? s.base.level : 1) - 1) * 0.15) * (s.type === 'main' ? 0.55 + this.standing(s.team) * 0.075 : 1) * (1 + this.t / 60 * 0.03);
     const a = Math.atan2(best.z - s.z, best.x - s.x);
     this.shoot(s, best, a, { dmg: s.def.dmg * k, speed: s.def.speed, range: 24, aoe: s.def.aoe, look: s.type, slow: s.def.slow, o: {} });
-    if (s.def.second) this.shoot(s, best, a, { dmg: s.def.second * k, speed: 28, range: 24, look: 'mini', o: {} });
+    if (s.def.second) this.shoot(s, best, a, { dmg: s.def.second * k, speed: 28, range: 24, look: 'small', o: {} });
     this.emit({ e: 'twr', sid: s.id, x: s.x, z: s.z, a });
   }
   walk(u, x, z, speed, dt) { // path-following used by mobs, trucks and bots

@@ -1,99 +1,129 @@
-// Base and tower models. Each base type has its own silhouette so it reads at a glance.
+// Base and tower models. Old stone and brass that people have just started living in again: every tower is a stack of
+// drums that meet edge to edge (nothing passes through anything else), with ivy at the foot and fresh timber on top.
 import * as THREE from 'three';
 import { BASES, DEPOTS } from '/shared/map.js';
 import { Kit, toon, rng, trs } from './kit.js';
 
 export const TC = [{ a: '#ee7f2d', b: '#b9501c', roof: '#d9652a', glow: '#ffb347' }, { a: '#3f8fe0', b: '#24589f', roof: '#2f62b5', glow: '#7fe3ff' }];
-const wood = '#9a6b42', wood2 = '#b98554', steel = '#8f8d84', dark = '#4b4743', pale = '#e6dbc3';
+const SHARD = [['#c8400f', '#ffd98a'], ['#1670c0', '#bdf6ff']]; // crystal colours, base to tip
+const wood = '#8a5f3b', fresh = '#d6a868', fresh2 = '#c08d50', steel = '#8f8d84', dark = '#3f3c40', white = '#ede3cd', stone = '#d3c7ac', stone2 = '#b5a98e', stoneD = '#8e8672', brass = '#dba63f', brass2 = '#a56f2b', slit = '#33424c';
+const TAU = Math.PI * 2, around = (n, off, f) => { for (let i = 0; i < n; i++) { const a = off + i / n * TAU; f(a, Math.cos(a), Math.sin(a), i); } };
 
-const legs = (k, r, h, c, n = 4) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283 + 0.785; k.bar([Math.cos(a) * r, 0, Math.sin(a) * r], [Math.cos(a) * r * 0.75, h, Math.sin(a) * r * 0.75], 0.2, c); } };
-function roof(k, r, h, y, c, n = 8, x = 0, z = 0) { // flared tiled roof, after the harbour lighthouse reference
-  k.cyl(0.06, r, h, c, x, y + h / 2, z, 0, 0, 0, n).cyl(r, r * 1.18, 0.28, c, x, y - 0.05, z, 0, 0, 0, n).cyl(r * 1.05, r * 0.95, 0.12, '#6d4a30', x, y - 0.22, z, 0, 0, 0, n);
+const flag = (k, t, x, y, z, s = 1) => k.cyl(0.06 * s, 0.06 * s, 2.6 * s, wood, x, y + 1.3 * s, z, 0, 0, 0, 6).box(1.3 * s, 0.7 * s, 0.05, TC[t].a, x + 0.72 * s, y + 2.15 * s, z, 0, 0.2).box(0.3 * s, 0.7 * s, 0.07, '#fff3dc', x + 0.5 * s, y + 2.15 * s, z + 0.03, 0, 0.2);
+// slim dark windows set into a round wall, with a pale sill
+const slits = (k, n, off, r, y, h = 1, w = 0.3) => around(n, off, (a, c, z) => k.box(w, h, 0.2, slit, c * r, y, z * r, 0, -a + 1.571).box(w + 0.2, 0.12, 0.3, '#f4ecda', c * r, y - h / 2 - 0.08, z * r, 0, -a + 1.571));
+// a few raised blocks where the plaster has come away
+function blocks(k, seed, y0, y1, r0, r1, n) { const r = rng(seed); for (let i = 0; i < n; i++) { const t = r(), a = r(TAU), R = r0 + (r1 - r0) * t; k.box(r(0.35, 0.65), r(0.18, 0.28), 0.14, [stone, stone2, '#f6eedb'][(r() * 3) | 0], Math.cos(a) * R, y0 + (y1 - y0) * t, Math.sin(a) * R, 0, -a + 1.571); } }
+// ivy and rubble gathering at the foot of a wall and climbing it
+function overgrow(k, seed, R, Rtop, H, n = 5) {
+  const r = rng(seed), g = ['#2f6f4c', '#3f8a4c', '#5da046', '#8fbf4a'];
+  for (let i = 0; i < n; i++) { const a = r(TAU), top = r(0.45, 1) * H; for (let j = 0; j < 7; j++) { const t = j / 6, y = t * top, q = R + (Rtop - R) * (y / H) - 0.05, b = a + Math.sin(j * 1.7 + i) * 0.16 / Math.max(1, q * 0.5), s = (1 - t * 0.65) * r(0.4, 0.58); k.ball(s, g[Math.min(3, (j / 2 + r(1.4)) | 0)], Math.cos(b) * q, y + 0.1, Math.sin(b) * q, [1, 0.8, 1], 1); } }
+  for (let i = 0; i < n * 2; i++) { const a = r(TAU); k.rock(r(0.25, 0.5), i % 2 ? stone2 : stoneD, Math.cos(a) * (R + 0.35), 0.1, Math.sin(a) * (R + 0.35), r(40)); }
 }
-const flag = (k, t, x, y, z, s = 1) => k.cyl(0.06 * s, 0.06 * s, 2.6 * s, '#7a5638', x, y + 1.3 * s, z, 0, 0, 0, 6).box(1.3 * s, 0.7 * s, 0.05, TC[t].a, x + 0.7 * s, y + 2.15 * s, z, 0, 0.2).box(1.3 * s, 0.14 * s, 0.07, '#fff3dc', x + 0.7 * s, y + 2.15 * s, z, 0, 0.2);
+const banner = (k, t, a, r, y, w = 0.9, h = 2.3) => { const x = Math.cos(a) * r, z = Math.sin(a) * r, ry = -a + 1.571; k.box(w, h, 0.07, TC[t].a, x, y, z, 0, ry).box(w * 0.34, h * 0.99, 0.09, '#fff1d6', x, y, z, 0, ry).box(w + 0.24, 0.12, 0.16, wood, x, y + h / 2 + 0.05, z, 0, ry); };
+function vane(k, c, L = 4.1, W = 1.45) { // ribbed sail shaped like a feather
+  const prof = [0.42, 0.74, 0.92, 1, 1, 0.96, 0.88, 0.76, 0.58, 0.34], d = L / 10; prof.forEach((q, i) => k.box(d * 0.84, 0.07, W * q, i % 2 ? c.a : c.b, 0.75 + (i + 0.5) * d, 0, 0)); k.bar([0, 0.09, 0], [0.75 + L, 0.09, 0], 0.075, wood); for (const s of [-1, 1]) k.bar([0.75, 0.06, s * W * 0.2], [0.75 + L * 0.42, 0.06, s * W * 0.5], 0.045, wood, 5).bar([0.75 + L * 0.42, 0.06, s * W * 0.5], [0.75 + L, 0.06, s * W * 0.14], 0.045, wood, 5);
+}
 
 const make = {
-  main(k, t) { // rebuilt city hall with a beacon
-    const c = TC[t]; k.cyl(7, 7.5, 1.1, '#b5a88f', 0, 0.55, 0, 0, 0, 0, 20).cyl(6.6, 6.6, 0.2, pale, 0, 1.15, 0, 0, 0, 0, 20);
-    k.cyl(4.6, 5.1, 3.4, pale, 0, 2.8, 0, 0, 0, 0, 12); for (let i = 0; i < 12; i++) { const a = (i + 0.5) / 12 * 6.283; k.box(0.5, 1.9, 0.5, i % 3 ? '#3d4a50' : wood, Math.cos(a) * 4.75, 2.5, Math.sin(a) * 4.75, 0, -a); k.box(0.5, 3.5, 0.5, '#cdbfa4', Math.cos(i / 12 * 6.283) * 4.95, 2.8, Math.sin(i / 12 * 6.283) * 4.95, 0, -i / 12 * 6.283); }
-    roof(k, 5.6, 2.2, 4.7, c.roof, 12); k.cyl(1.9, 2.5, 5.6, '#f3ead6', 0, 8, 0, 0, 0, 0, 14).torus(2.15, 0.14, c.a, 0, 8.6, 0, Math.PI / 2).torus(2.35, 0.14, c.a, 0, 6.9, 0, Math.PI / 2);
-    k.cyl(2.6, 2.1, 0.5, wood, 0, 10.9, 0, 0, 0, 0, 12); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; k.cyl(0.1, 0.1, 1.9, wood2, Math.cos(a) * 1.9, 12, Math.sin(a) * 1.9, 0, 0, 0, 6); } roof(k, 2.7, 2.3, 13, c.roof, 8); k.ball(0.35, '#ffd76a', 0, 15.5, 0);
-    for (const a of [0.6, 2.2, 3.7, 5.3]) { const x = Math.cos(a) * 6, z = Math.sin(a) * 6; k.cyl(0.95, 1.1, 3.4, '#d9ccb0', x, 1.9, z, 0, 0, 0, 10); roof(k, 1.2, 1.3, 3.7, c.roof, 8, x, z); }
-    k.box(2.4, 2.6, 0.6, wood, 0, 2.4, 4.9).box(3, 0.4, 1.2, '#6d4a30', 0, 3.8, 5).box(2.6, 0.35, 1.6, pale, 0, 1, 7).box(3, 0.35, 1.6, pale, 0, 0.55, 8); flag(k, t, -3.4, 4.4, 3.4, 1.2); flag(k, t, 3.2, 4.4, 3.4, 1.2);
+  main(k, t) { // the Heart: a healing crystal in a brass cup, on a broad stepped plinth
+    let y = k.stack([[0.5, 7.4, 7.2, stoneD], [0.14, 7.3, 7.3, stone], [0.5, 6.3, 6.1, stone2], [0.14, 6.2, 6.2, white], [0.5, 5.2, 5, stone2], [0.14, 5.1, 5.1, white]], 0, 24);
+    around(8, 0.39, (a, c, s) => k.box(1, 0.9, 1.5, stone, c * 6.1, 1.05, s * 6.1, 0, -a + 1.571).ball(0.5, white, c * 6.55, 1.75, s * 6.55, 1, 2)); around(4, 0, (a, c, s) => { for (let i = 0; i < 3; i++) k.box(2, 0.3, 0.7, white, c * (5.6 + i * 0.75), 1.5 - i * 0.5, s * (5.6 + i * 0.75), 0, -a + 1.571); });
+    y = k.stack([[0.7, 3.4, 3.1, brass2], [0.22, 3.2, 3.2, brass], [1, 2.3, 1.5, brass2], [0.3, 1.75, 1.75, brass], [1.5, 1.5, 3, brass2], [0.34, 3.15, 3.15, brass]], y, 18);
+    around(6, 0.3, (a, c, s) => k.tube([[c * 2.9, y - 0.5, s * 2.9], [c * 4, y + 0.7, s * 4], [c * 4, y + 2, s * 4], [c * 3.4, y + 3.1, s * 3.4]], 0.34, 0.1, brass, '#f0cb74', 10, 6)); around(12, 0, (a, c, s) => k.box(0.26, 0.5, 0.12, t ? '#2f62b5' : '#d9652a', c * 3.17, 2.35, s * 3.17, 0, -a + 1.571));
+    overgrow(k, 5 + t, 7.3, 7, 1.2, 11); for (const a of [0.785, 2.356, 3.927, 5.498]) flag(k, t, Math.cos(a) * 6.9, 0.6, Math.sin(a) * 6.9, 1.35);
   },
-  oil(k, t) { // orange offshore platform with a derrick
-    const c = TC[t], o = '#e8842e'; for (const [x, z] of [[2.3, 2.3], [-2.3, 2.3], [2.3, -2.3], [-2.3, -2.3]]) k.cyl(0.75, 0.85, 1.9, o, x, 1, z).cyl(0.88, 0.92, 0.55, dark, x, 0.28, z);
-    k.box(7, 0.5, 7, '#5b5a52', 0, 2.1, 0).box(7.2, 0.28, 7.2, o, 0, 1.8, 0); for (let i = -3; i <= 3; i += 1.5) for (const s of [-1, 1]) { k.box(0.1, 0.8, 0.1, o, i, 2.7, s * 3.4).box(0.1, 0.8, 0.1, o, s * 3.4, 2.7, i); } for (const s of [-1, 1]) k.box(7, 0.1, 0.1, o, 0, 3.1, s * 3.4).box(0.1, 0.1, 7, o, s * 3.4, 3.1, 0);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.785, b = a + Math.PI / 2, P = (q, r, y) => [Math.cos(q) * r - 0.9, y, Math.sin(q) * r - 0.9]; k.bar(P(a, 1.9, 2.3), P(a, 0.5, 9), 0.13, o); for (let j = 0; j < 4; j++) { const y = 2.3 + j * 1.67, R = 1.9 - j * 0.35; k.bar(P(a, R, y), P(b, R - 0.35, y + 1.67), 0.07, c.b, 5).bar(P(a, R, y), P(b, R, y), 0.07, o, 5); } }
-    k.box(1.3, 0.5, 1.3, c.a, -0.9, 9.1, -0.9).cyl(0.9, 0.9, 2, pale, 2.1, 3.3, 0.4).cyl(0.7, 0.7, 1.6, '#b9b1a0', 2.2, 3.1, 2.3).cyl(0.92, 0.92, 0.25, c.a, 2.1, 3.7, 0.4).cyl(0.16, 0.16, 3.2, steel, 2.1, 5, -2).box(2, 1.5, 1.6, '#a9a492', -2, 3.1, 2).box(2.1, 0.2, 1.7, c.a, -2, 3.9, 2).bar([3.4, 2, -2], [5, 0, -2], 0.2, steel); flag(k, t, 3, 2.3, -3);
+  oil(k, t) { // a derrick on an old round pump house, burning off gas at the top
+    const c = TC[t], rust = '#b0643a', y = k.stack([[0.6, 3.75, 3.6, stoneD], [1.5, 3.3, 3.1, stone2], [0.26, 3.75, 3.75, c.a], [0.2, 3.75, 3.75, fresh]], 0, 12); slits(k, 6, 0.26, 3.22, 1.45, 0.7, 0.5);
+    around(12, 0.26, (a, C, S) => k.box(0.12, 0.8, 0.12, wood, C * 3.6, y + 0.4, S * 3.6)); k.torus(3.6, 0.06, fresh2, 0, y + 0.8, 0, Math.PI / 2, 0, 0, TAU, 24);
+    const P = (i, h) => { const a = i * 1.571 + 0.785, r = 2 - h / 6.2 * 1.35; return [Math.cos(a) * r, y + h, Math.sin(a) * r]; };
+    for (let i = 0; i < 4; i++) { k.bar(P(i, 0), P(i, 6.2), 0.15, rust, 6); for (let j = 0; j < 4; j++) { const h = j * 1.55; if (j) k.bar(P(i, h), P(i + 1, h), 0.08, rust, 5); k.bar(j % 2 ? P(i, h) : P(i + 1, h), j % 2 ? P(i + 1, h + 1.55) : P(i, h + 1.55), 0.06, c.b, 5); } }
+    k.cyl(0.24, 0.24, 6.2, steel, 0, y + 3.1, 0, 0, 0, 0, 8).stack([[0.24, 1.15, 1.15, fresh], [0.3, 0.7, 0.55, dark]], y + 6.2, 8);
+    k.stack([[1.5, 0.72, 0.72, white], [0.2, 0.8, 0.8, c.a], [0.35, 0.72, 0.2, white]], y, 14, 2.75, 0); k.box(1.25, 1.2, 1.5, '#cbb48c', -2.75, y + 0.6, 0).box(1.5, 0.16, 1.8, c.roof, -2.75, y + 1.32, 0, 0, 0, 0.12).box(0.08, 0.5, 0.6, slit, -3.4, y + 0.7, 0);
+    k.tube([[2.75, y + 0.4, 0.75], [2.9, y + 0.4, 2.2], [2.7, y - 0.2, 3.9], [2.7, 0.35, 4.3], [2.9, 0.2, 6]], 0.24, 0.24, rust, '#8f5334', 16, 8); overgrow(k, 11 + t, 3.55, 3.3, 2, 6);
   },
-  farm(k, t) { // barn, glasshouse and crop beds
-    const c = TC[t], red = t ? '#4a77a8' : '#b9493a'; k.box(5, 2.8, 4, red, -0.6, 1.4, -1); for (const s of [-1, 1]) k.box(3.1, 0.25, 4.5, c.roof, -0.6 + s * 1.25, 3.55, -1, 0, 0, -s * 0.66); for (const z of [-2.9, 0.9]) k.add(new THREE.CylinderGeometry(1.9, 1.9, 0.2, 3), red, -0.6, 3.3, z, Math.PI / 2, Math.PI, 0);
-    k.box(1.7, 2, 0.12, '#f0e6cf', -0.6, 1, 1.03).box(0.14, 2.3, 0.16, red, -0.6, 1, 1.1, 0, 0, 0.7).box(0.14, 2.3, 0.16, red, -0.6, 1, 1.1, 0, 0, -0.7).cyl(1, 1, 5, '#c9c0ab', 3, 2.5, -2, 0, 0, 0, 14).add(new THREE.SphereGeometry(1.02, 14, 7, 0, 6.3, 0, 1.6), c.a, 3, 5, -2).torus(1.02, 0.06, steel, 3, 2, -2, Math.PI / 2).torus(1.02, 0.06, steel, 3, 3.6, -2, Math.PI / 2);
-    const r = rng(6); for (const [x, z, n] of [[-5.5, 4.2, 3], [2.2, 4.8, 4], [-6.4, -2.6, 2]]) for (let i = 0; i < n; i++) { const zz = z + i * 0.95; k.box(4.4, 0.24, 0.6, '#7b5233', x, 0.12, zz); for (let j = 0; j < 8; j++) { const px = x - 1.95 + j * 0.56; k.ball(0.25, ['#7fb23c', '#97c24a', '#6aa035'][j % 3], px, 0.42 + r(0.1), zz, [1, 1.3, 1], 1); if (r() < 0.45) k.ball(0.11, i % 2 ? '#e9523a' : '#ffc93f', px + 0.1, 0.66, zz + 0.12, 1, 1); } }
-    flag(k, t, 1.9, 0, 2.2);
+  farm(k, t) { // a whitewashed windmill with feather sails
+    const c = TC[t], y = k.stack([[0.5, 3.3, 3.15, stoneD], [5.4, 2.75, 1.75, white], [0.34, 2, 2, c.a], [1.1, 1.65, 1.5, white], [0.2, 1.8, 1.8, fresh]], 0, 18);
+    k.add(new THREE.SphereGeometry(1.5, 16, 7, 0, TAU, 0, 1.571), brass, 0, y, 0).cyl(0.13, 0.17, 0.9, dark, 0, y + 1.8, 0, 0, 0, 0, 8); slits(k, 3, 0.5, 2.28, 3.3, 0.85); slits(k, 4, 1.2, 1.6, 6.85, 0.5, 0.26); blocks(k, 3, 1, 5.5, 2.7, 1.8, 26);
+    k.box(1.5, 2.2, 0.5, wood, 0, 1.55, 2.62, -0.1).box(1.05, 1.75, 0.2, dark, 0, 1.4, 2.86, -0.1).box(2, 0.24, 0.9, fresh, 0, 2.8, 2.7).box(2.2, 0.2, 1.2, fresh2, 0, 0.42, 3.55);
+    banner(k, t, 0.35, 2.4, 3.6, 0.8, 1.9); banner(k, t, 2.8, 2.4, 3.6, 0.8, 1.9); overgrow(k, 21 + t, 3.05, 2, 4.2, 6);
+    const r = rng(6); for (const [x, z, n] of [[-6.2, 1.2, 3], [6.1, 1, 3]]) for (let i = 0; i < n; i++) { const zz = z + i * 1.15; k.box(3.2, 0.26, 0.66, '#6f4a30', x, 0.13, zz); for (let j = 0; j < 6; j++) { const px = x - 1.35 + j * 0.54; k.ball(0.26, ['#4f9a4a', '#7fb544', '#3a7f4c'][j % 3], px, 0.44 + r(0.08), zz, [1, 1.25, 1], 1); if (r() < 0.45) k.ball(0.13, i % 2 ? '#ee5a4a' : '#ffc93f', px + 0.1, 0.72, zz + 0.12, 1, 1); } }
   },
-  weapons(k, t) { // sandbagged armoury
-    const c = TC[t]; k.box(5.4, 2.7, 4.6, '#7f8a73', 0, 1.35, -0.4); for (let x = -2.5; x <= 2.5; x += 0.5) k.box(0.2, 2.5, 4.75, '#6f7a64', x, 1.35, -0.4); k.box(5.8, 0.35, 5, c.a, 0, 2.85, -0.4).box(3.4, 1.5, 3, '#8d977f', -0.6, 3.7, -0.8).box(3.7, 0.25, 3.3, c.b, -0.6, 4.5, -0.8).box(1.7, 2, 0.15, dark, 0.8, 1, 1.95).box(0.5, 2, 0.2, '#e8c04a', -0.4, 1, 1.95);
-    for (let i = 0; i < 3; i++) k.cyl(0.28, 0.28, 2.6, '#b9493a', -2.4 + i * 0.72, 3.9 - 0.4, 1.5 + 0.9, Math.PI / 2 - 0.3).cone(0.28, 0.6, '#efe3c6', -2.4 + i * 0.72, 3.97, 3.93, Math.PI / 2 - 0.3); k.box(2.4, 0.4, 1.6, dark, -1.7, 3.1, 2.1);
-    for (let i = 0; i < 16; i++) { const a = 0.35 + i / 15 * 2.45; for (let j = 0; j < 2; j++) k.ball(0.42, j ? '#c7af82' : '#b59c70', Math.cos(a + j * 0.08) * 4.3, 0.25 + j * 0.42, Math.sin(a + j * 0.08) * 4.1, [1.25, 0.6, 0.85], 1); }
-    k.box(1.1, 0.8, 0.8, '#6e7d4f', 3.6, 0.4, 0.5).box(1.1, 0.8, 0.8, '#7c8b5a', 3.7, 1.2, 0.3, 0, 0.3).cyl(0.08, 0.08, 3, steel, 2.2, 4.4, -2); flag(k, t, -2.9, 4.6, -2);
+  weapons(k, t) { // a squat keep with one huge gun and a market awning
+    const c = TC[t], y = k.stack([[0.6, 3.75, 3.6, stoneD], [2.9, 3.35, 3.05, stone], [0.3, 3.45, 3.45, c.a], [0.24, 3.6, 3.6, stone2]], 0, 14); around(9, 0, (a, C, S, i) => k.box(1.15, i % 4 === 3 ? 0.4 : 0.8, 0.5, i % 2 ? stone : white, C * 3.3, y + (i % 4 === 3 ? 0.2 : 0.4), S * 3.3, 0, -a + 1.571)); k.stack([[0.35, 2.1, 2, fresh], [0.75, 1.6, 1.3, dark]], y, 12);
+    blocks(k, 9, 0.8, 3.2, 3.32, 3.1, 24); slits(k, 5, 2.4, 3.16, 2.1, 0.95); k.box(1.5, 2, 0.4, wood, 0, 1.6, 3.2).box(1.1, 1.7, 0.16, dark, 0, 1.5, 3.4);
+    for (let i = 0; i < 6; i++) k.box(0.52, 0.1, 1.7, i % 2 ? '#fff1d6' : c.a, -1.3 + i * 0.52, 2.85, 4.05, 0.42); for (const x of [-1.5, 1.5]) k.bar([x, 0, 4.8], [x, 2.55, 4.8], 0.07, wood);
+    around(5, 2.75, (a, C, S) => { k.cyl(0.52, 0.52, 0.16, brass2, C * 3.32, 1.25, S * 3.32, 1.571, 0, -a + 1.571 + Math.PI, 12); }); for (let i = 0; i < 3; i++) k.cyl(0.22, 0.22, 1.5, '#b9493a', 3.9 + (i % 2) * 0.1, 0.75, 1.1 - i * 0.55, 0, 0, 0, 8).cone(0.22, 0.45, white, 3.9 + (i % 2) * 0.1, 1.72, 1.1 - i * 0.55);
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) k.ball(0.42, j ? '#cdb588' : '#b8a071', -4.5 + (i + j * 0.5) * 0.02, 0.26 + j * 0.42, -2.6 + (i + j * 0.5) * 0.62, [0.85, 0.6, 1.2], 1); overgrow(k, 31 + t, 3.55, 3.1, 3, 6);
   },
-  power(k, t) { // beacon reactor
-    const c = TC[t]; k.cyl(3.6, 4, 1, '#b5a88f', 0, 0.5, 0, 0, 0, 0, 16).cyl(2, 2.9, 5.2, '#f1e8d4', 0, 3.5, 0, 0, 0, 0, 16).torus(2.5, 0.16, c.a, 0, 4.2, 0, Math.PI / 2).torus(2.8, 0.16, c.a, 0, 2.4, 0, Math.PI / 2).cyl(2.7, 2.1, 0.5, wood, 0, 6.3, 0, 0, 0, 0, 14).box(1.1, 1.8, 0.3, wood, 0, 1.9, 2.75);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; k.cyl(0.1, 0.1, 1.9, steel, Math.cos(a) * 1.8, 7.4, Math.sin(a) * 1.8, 0, 0, 0, 6); } roof(k, 2.6, 2, 8.4, c.roof, 8); for (const a of [0.9, 2.6, 4.7]) { const x = Math.cos(a) * 3.4, z = Math.sin(a) * 3.4; k.cyl(0.5, 0.6, 2, steel, x, 1.4, z); for (let j = 0; j < 4; j++) k.torus(0.56, 0.09, '#c98a4b', x, 0.9 + j * 0.42, z, Math.PI / 2, 0, 0, 6.283, 12); k.bar([x, 2.4, z], [x * 0.6, 4.5, z * 0.6], 0.07, dark, 5); } flag(k, t, 0, 10.2, 0, 0.8);
+  power(k, t) { // the observatory: a fluted column with a brass cage and a star gun
+    const c = TC[t]; let y = k.stack([[0.5, 3.7, 3.5, stoneD], [0.5, 3.1, 2.9, stone2], [0.2, 3.05, 3.05, white]], 0, 8); k.stack([[4, 1.75, 1.6, stone]], y, 16); around(8, 0.39, (a, C, S) => k.box(0.42, 3.9, 0.42, white, C * 1.75, y + 1.95, S * 1.75, 0.0, -a + 1.571)); slits(k, 8, 0, 1.68, y + 2.3, 1.9, 0.26); banner(k, t, 1.571, 2.1, y + 2.2, 1, 2.6); banner(k, t, -1.571, 2.1, y + 2.2, 1, 2.6);
+    y += 4; y = k.stack([[0.3, 2.05, 2.05, brass], [1.5, 1.45, 2.7, '#3d5266'], [0.24, 3.8, 3.8, brass]], y, 20); around(10, 0, (a, C, S) => k.tube([[C * 1.95, y - 1.75, S * 1.95], [C * 2.2, y - 1.1, S * 2.2], [C * 3.2, y - 0.75, S * 3.2], [C * 3.3, y - 0.25, S * 3.3]], 0.1, 0.1, brass, '#f0cb74', 8, 5));
+    around(8, 0.2, (a, C, S) => k.ball(0.3, '#f0cb74', C * 3.25, y + 0.34, S * 3.25)); y = k.stack([[0.66, 2.75, 2.75, brass2], [0.22, 3.45, 3.45, c.a], [0.12, 3.2, 3.2, brass]], y, 20); for (let i = 0; i < 4; i++) k.torus(2.6, 0.1, brass, 0, y, 0, 0, i * 0.785, 0, Math.PI, 18); k.torus(1.85, 0.08, brass2, 0, y + 1.8, 0, 1.571, 0, 0, TAU, 20); overgrow(k, 41 + t, 3.4, 3, 1, 8);
   },
-  mini(k, t) { plinth(k, t, 1.7, 1.7); k.cyl(0.55, 0.7, 0.35, dark, 0, 2.2, 0, 0, 0, 0, 8); },
-  small(k, t) { for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; k.ball(0.42, i % 2 ? '#c7af82' : '#b59c70', Math.cos(a) * 1.45, 0.25, Math.sin(a) * 1.45, [1.15, 0.62, 1.05], 1); } plinth(k, t, 1.8, 1.5); k.cyl(0.6, 0.75, 0.3, dark, 0, 2, 0, 0, 0, 0, 8); },
-  mage(k, t) { // toxic tank: a glowing green vat with pipes
-    const c = TC[t]; k.cyl(1.7, 1.9, 0.6, '#8c8a80', 0, 0.3, 0, 0, 0, 0, 6).cyl(1.45, 1.6, 0.5, c.b, 0, 0.85, 0, 0, 0, 0, 6).cyl(0.95, 1.05, 3.4, '#dcd6c6', 0, 2.75, 0, 0, 0, 0, 8);
-    for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.4; k.box(0.5, 2.2, 0.12, '#9be64a', Math.cos(a) * 0.98, 2.7, Math.sin(a) * 0.98, 0, -a + 1.571).box(0.14, 3.2, 0.2, dark, Math.cos(a + 0.785) * 1.02, 2.7, Math.sin(a + 0.785) * 1.02, 0, -a); }
-    k.torus(1.06, 0.12, c.a, 0, 1.4, 0, Math.PI / 2).torus(1.06, 0.12, c.a, 0, 4.1, 0, Math.PI / 2).cyl(1.15, 0.75, 0.6, steel, 0, 4.7, 0, 0, 0, 0, 8).cyl(0.42, 0.55, 0.6, dark, 0, 5.3, 0, 0, 0, 0, 8);
-    k.bar([1.3, 0.9, 0.7], [1.15, 3.6, 0.55], 0.13, '#c98a4b', 6).bar([-1.25, 0.9, -0.6], [-1.1, 3.2, -0.5], 0.13, '#c98a4b', 6); for (let i = 0; i < 5; i++) k.ball(0.38, '#86ab35', Math.cos(i * 1.3) * 1.9, 0.5, Math.sin(i * 1.3) * 1.9, 1, 1); },
-  volt(k, t) { // tesla coil on a blocky capacitor base
-    const c = TC[t]; k.box(2.8, 0.7, 2.8, '#7b7970', 0, 0.35, 0).box(2.3, 0.6, 2.3, c.b, 0, 1, 0); for (const [x, z] of [[1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]]) k.box(0.6, 1.1, 0.6, '#5d6b78', x, 1.1, z).box(0.64, 0.14, 0.64, '#ffcf4d', x, 1.55, z);
-    k.cyl(0.55, 0.8, 4.3, steel, 0, 3.4, 0, 0, 0, 0, 10); for (let i = 0; i < 7; i++) k.torus(0.95 - i * 0.06, 0.12, i % 2 ? '#c98a4b' : '#e0a05a', 0, 1.8 + i * 0.52, 0, Math.PI / 2, 0, 0, 6.283, 14); k.cyl(1.2, 0.5, 0.35, dark, 0, 5.55, 0, 0, 0, 0, 12).torus(1.2, 0.09, c.a, 0, 5.6, 0, Math.PI / 2); },
-  mid(k, t) { // fortified pulse cannon
-    const c = TC[t]; k.box(4.4, 0.6, 4.4, '#8d877a', 0, 0.3, 0); plinth(k, t, 3.4, 3.9, 0.6); for (const [x, z] of [[1.75, 1.75], [-1.75, 1.75], [1.75, -1.75], [-1.75, -1.75]]) k.box(0.7, 0.7, 0.7, '#a59d8c', x, 4.65, z).box(0.76, 0.12, 0.76, c.a, x, 5.05, z);
-    flag(k, t, 1.75, 5.1, -1.75, 1.1); },
+  small(k, t) { // whitewashed watchtower with a pointed hat
+    const c = TC[t], y = k.stack([[0.4, 1.45, 1.35, stoneD], [2.7, 1.1, 0.82, white], [0.28, 0.98, 0.98, c.a], [0.36, 0.86, 1.12, fresh2], [0.14, 1.25, 1.25, fresh]], 0, 12); slits(k, 3, 0.6, 0.98, 2.1, 0.6, 0.22); blocks(k, 13, 0.7, 2.8, 1.1, 0.88, 10); k.box(0.62, 1, 0.2, wood, 0, 0.95, 1.1, -0.1); around(3, 0.5, (a, C, S) => k.cyl(0.05, 0.05, 1.7, wood, C * 1.02, y + 0.85, S * 1.02, 0, 0, 0, 5));
+    k.stack([[0.12, 1.5, 1.5, c.b], [0.42, 1.5, 1.08, c.roof], [0.08, 1.2, 1.2, c.b], [0.42, 1.14, 0.68, c.roof], [0.08, 0.78, 0.78, c.b], [0.62, 0.72, 0.05, c.roof]], y + 1.55, 10); k.ball(0.14, brass, 0, y + 3.35, 0, 1, 1); overgrow(k, 51 + t, 1.3, 0.95, 2.4, 3);
+  },
+  mid(k, t) { // round bastion, half rebuilt: new timber around old stone
+    const c = TC[t], y = k.stack([[0.5, 2.1, 1.98, stoneD], [3.5, 1.75, 1.45, stone], [0.3, 1.62, 1.62, c.a], [0.4, 1.5, 1.95, fresh2], [0.18, 2.1, 2.1, fresh]], 0, 14); blocks(k, 17, 0.8, 3.7, 1.74, 1.5, 18); slits(k, 4, 0.785, 1.6, 2.4, 0.8, 0.26); banner(k, t, 1.571, 1.74, 2.6, 0.9, 1.9); banner(k, t, -1.571, 1.74, 2.6, 0.9, 1.9);
+    for (const a of [2.8, 3.45]) k.bar([Math.cos(a) * 2.15, 0, Math.sin(a) * 2.15], [Math.cos(a) * 2.15, 4, Math.sin(a) * 2.15], 0.08, fresh); for (const h of [1.3, 2.6]) k.box(0.7, 0.1, 1.9, fresh2, -2.05, h, 0); around(10, 0, (a, C, S) => k.box(0.12, 0.6, 0.12, wood, C * 1.95, y + 0.3, S * 1.95)); overgrow(k, 61 + t, 1.95, 1.6, 3.2, 4);
+  },
 };
-function plinth(k, t, w, h, y0 = 0) { // chunky turret base with team trim and hazard stripes
-  const c = TC[t]; k.box(w + 0.5, 0.35, w + 0.5, '#6d6a62', 0, y0 + 0.17, 0).box(w, h, w, '#a09a8c', 0, y0 + 0.35 + h / 2, 0).box(w + 0.14, 0.26, w + 0.14, c.a, 0, y0 + 0.35 + h - 0.13, 0).box(w + 0.1, 0.12, w + 0.1, c.b, 0, y0 + 0.35 + h * 0.45, 0);
-  for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) k.box(0.26, h + 0.1, 0.26, '#6d6a62', x * w / 2, y0 + 0.35 + h / 2, z * w / 2);
-  const n = 6; for (let i = 0; i < n; i++) for (const [sx, sz, ry] of [[0, 1, 0], [0, -1, 0], [1, 0, 1.571], [-1, 0, 1.571]]) { const o = -w / 2 + (i + 0.5) * w / n; k.box(w / n * 0.55, 0.28, 0.05, i % 2 ? '#e8c04a' : dark, sx ? sx * (w / 2 + 0.03) : o, y0 + 0.62, sz ? sz * (w / 2 + 0.03) : o, 0, ry, 0.6); }
+const headOf = { // the part that turns and shoots
+  small: (k, t) => { k.box(0.4, 0.3, 0.4, dark, 0, 0.15, 0).box(0.7, 0.44, 1, TC[t].a, 0, 0.52, 0.05); for (const x of [-0.2, 0.2]) k.cyl(0.1, 0.1, 1, dark, x, 0.54, 1.02, 1.571, 0, 0, 8).cyl(0.14, 0.14, 0.18, brass, x, 0.54, 1.5, 1.571, 0, 0, 8); },
+  mid: (k, t) => { k.stack([[0.35, 1.15, 1, dark]], 0, 12); k.box(1.5, 1, 1.6, TC[t].a, 0, 0.86, -0.1).box(1.62, 0.16, 1.7, TC[t].b, 0, 1.44, -0.1).cyl(0.36, 0.44, 1.9, dark, 0, 0.88, 1.6, 1.571, 0, 0, 12).cyl(0.52, 0.52, 0.34, brass, 0, 0.88, 2.65, 1.571, 0, 0, 12).cyl(0.3, 0.3, 0.06, TC[t].glow, 0, 0.88, 2.84, 1.571, 0, 0, 12).cyl(0.11, 0.11, 1.3, steel, 0.62, 1.3, 1.1, 1.571, 0, 0, 6); },
+  weapons: (k, t) => { k.stack([[0.4, 1.5, 1.35, steel]], 0, 14); k.box(2, 1.3, 2.2, TC[t].a, 0, 1.06, -0.3).box(2.14, 0.2, 2.3, TC[t].b, 0, 1.81, -0.3).box(0.24, 1.5, 1.9, '#6f7a64', 1.13, 1.1, -0.1).box(0.24, 1.5, 1.9, '#6f7a64', -1.13, 1.1, -0.1); for (const x of [-0.45, 0.45]) k.cyl(0.32, 0.4, 2.9, dark, x, 1.12, 2.2, 1.571, 0, 0, 12).cyl(0.46, 0.46, 0.4, brass, x, 1.12, 3.7, 1.571, 0, 0, 12).cyl(0.28, 0.28, 0.06, '#1b1a1f', x, 1.12, 3.92, 1.571, 0, 0, 12); },
+  power: (k, t) => { k.at(0, 0, 0, 0, 1, -0.42).cyl(0.62, 0.5, 3.2, brass, 0, 0, 1.9, 1.571, 0, 0, 14).cyl(0.74, 0.74, 0.34, '#f0cb74', 0, 0, 3.55, 1.571, 0, 0, 14).cyl(0.56, 0.56, 0.08, TC[t].glow, 0, 0, 3.75, 1.571, 0, 0, 14).cyl(0.66, 0.66, 0.24, brass2, 0, 0, 1.4, 1.571, 0, 0, 14); },
+  oil: (k, t) => { k.stack([[0.3, 0.55, 0.75, brass2], [0.3, 0.75, 1, brass]], 0, 12); k.cyl(0.26, 0.34, 1.3, dark, 0, 0.35, 1.2, 1.35, 0, 0, 10).cyl(0.38, 0.38, 0.2, TC[t].a, 0, 0.5, 1.85, 1.35, 0, 0, 10); },
+};
+const HEAD_Y = { small: 3.9, mid: 4.9, weapons: 5.12, power: 10.1, oil: 9.3 };
+const ORB = { farm: [10.1, 0.6, '#b6f25a'], power: [9.7, 0.95], oil: [10.25, 0.7, '#ffa02e'] };
+const TOP = { main: 14.5, oil: 11.8, power: 12.6, farm: 11.4, weapons: 8.4, small: 7.4, mid: 7.4 }; // where the health bar floats
+export { TOP };
+
+// Signs of people moving back in: a patched tent, a fire, washing on a line. It all goes when the base falls.
+function camp(k, t, R) {
+  const c = TC[t], q = R > 5 ? 9.3 : 6.9, A = [q, q], B = [-q, -q];
+  k.at(A[0], 0, A[1], 0.7); const cloth = (w, L, col, x, ry) => k.box(w, 0.09, L, col, x, 1.02, 0, 0, 0, ry); cloth(2.05, 2.8, '#efe0c2', -0.72, 0.95); cloth(2.05, 2.8, c.a, 0.72, -0.95); k.box(0.7, 0.11, 0.8, '#7fb0a4', -0.8, 1.0, 0.5, 0, 0, 0.95).bar([0, 0, 1.45], [0, 2.1, 1.45], 0.06, wood).bar([0, 0, -1.45], [0, 2.1, -1.45], 0.06, wood).bar([0, 1.92, -1.6], [0, 1.92, 1.6], 0.05, wood);
+  around(7, 0, (a, C, S) => k.rock(0.24, stoneD, -2.6 + C * 0.62, 0.1, 1.2 + S * 0.62, a)); k.bar([-3, 0.1, 1.2], [-2.2, 0.35, 1.2], 0.1, wood).bar([-2.6, 0.1, 0.8], [-2.6, 0.35, 1.6], 0.1, wood).cone(0.26, 0.7, '#ff9a2b', -2.6, 0.55, 1.2, 0, 0, 0, 6).cone(0.14, 0.42, '#ffe27a', -2.6, 0.5, 1.33, 0, 0, 0, 6);
+  k.at(B[0], 0, B[1], 0.7); k.bar([-2.3, 0, 0], [-2.3, 2.5, 0], 0.09, wood).bar([2.3, 0, 0], [2.3, 2.5, 0], 0.09, wood); k.tube([[-2.3, 2.4, 0], [-1, 2.12, 0], [1, 2.12, 0], [2.3, 2.4, 0]], 0.03, 0.03, '#efe6d2', '#efe6d2', 8, 4);
+  [['#b58fd0', 0.6, 1], ['#efe0c2', 0.8, 0.8], [c.a, 0.7, 0.95], ['#6fc2b4', 0.55, 1.1]].forEach(([col, w, h], i) => { const x = -1.6 + i * 1.05; k.box(w, h, 0.06, col, x, 2.15 - h / 2, 0, 0.08); if (i % 2) k.box(w + 0.5, 0.26, 0.05, col, x, 2.02, 0, 0.08); });
+  k.cyl(0.42, 0.36, 1, fresh2, 2.9, 0.5, 0.9, 0, 0, 0, 12).torus(0.41, 0.045, dark, 2.9, 0.74, 0.9, 1.571, 0, 0, TAU, 12).box(0.95, 0.95, 0.95, fresh, -3, 0.48, 0.8, 0, 0.3).box(1, 0.13, 1, fresh2, -3, 0.9, 0.8, 0, 0.3);
 }
-const headOf = { // swivelling guns, after the blocky turret sheet
-  mini: (k, t) => { k.box(0.5, 0.5, 0.6, dark, 0, 0.2, 0).box(1.25, 0.85, 1.1, TC[t].a, 0, 0.75, 0).box(1.3, 0.16, 1.15, TC[t].b, 0, 1.2, 0); for (const [x, y] of [[-0.3, 0.55], [0.3, 0.55], [-0.3, 0.95], [0.3, 0.95]]) k.cyl(0.17, 0.17, 0.5, '#3d4650', x, y, 0.72, Math.PI / 2, 0, 0, 8).cone(0.13, 0.22, '#e8584a', x, y, 0.95, Math.PI / 2, 0, 0, 8); k.box(0.12, 0.6, 0.7, '#5d6b78', 0.7, 0.75, -0.1).box(0.12, 0.6, 0.7, '#5d6b78', -0.7, 0.75, -0.1); },
-  small: (k, t) => { k.box(0.5, 0.45, 0.5, dark, 0, 0.2, 0).box(1.1, 0.6, 1.2, '#6f7a64', 0, 0.65, 0).box(1.5, 0.9, 0.14, TC[t].a, 0, 0.7, 0.62).box(0.6, 0.14, 0.16, dark, 0, 0.85, 0.66); for (const x of [-0.26, 0.26]) k.cyl(0.1, 0.1, 1.6, dark, x, 0.6, 1.2, Math.PI / 2, 0, 0, 8).cyl(0.14, 0.14, 0.2, '#e8c04a', x, 0.6, 1.95, Math.PI / 2, 0, 0, 8); k.box(0.4, 0.45, 0.6, '#6e7d4f', 0.75, 0.55, -0.2); },
-  mid: (k, t) => { k.cyl(1.1, 1.3, 0.6, steel, 0, 0.3, 0, 0, 0, 0, 10).box(2, 1.2, 1.9, TC[t].a, 0, 1.1, -0.1).box(2.1, 0.2, 2, TC[t].b, 0, 1.75, -0.1).box(0.3, 1.1, 1.7, '#5d6b78', 1.15, 1.1, -0.1).box(0.3, 1.1, 1.7, '#5d6b78', -1.15, 1.1, -0.1).cyl(0.4, 0.48, 2.6, dark, 0, 1.1, 1.9, Math.PI / 2, 0, 0, 10).cyl(0.56, 0.56, 0.4, TC[t].glow, 0, 1.1, 3.2, Math.PI / 2, 0, 0, 12).cyl(0.13, 0.13, 1.6, steel, 0.6, 1.6, 1.3, Math.PI / 2, 0, 0, 6); },
-};
-const HEAD_Y = { mini: 2.35, small: 2.15, mid: 4.85 }, ORB = { mage: [6.1, 0.62], volt: [6.35, 0.75], power: [7.4, 0.95], main: [12, 1.15] };
 
 export class Building {
   constructor(scene, s) {
-    this.s = s; this.g = new THREE.Group(); this.g.position.set(s.x, 0, s.z); scene.add(this.g); this.hit = 0; this.level = 1;
-    const k = new Kit(); make[s.type](k, s.team); this.body = k.mesh(toon()); this.g.add(this.body);
-    if (headOf[s.type]) { const h = new Kit(); headOf[s.type](h, s.team); this.head = h.mesh(toon()); this.head.position.y = HEAD_Y[s.type]; this.g.add(this.head); this.aim = s.team ? -0.8 : 2.4; }
-    if (ORB[s.type]) { const [y, r] = ORB[s.type], c = s.type === 'mage' ? '#b6f25a' : TC[s.team].glow; this.orb = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), toon({ color: c, vc: false, glow: c, glowK: 0.55, flat: true })); this.orb.position.y = y; this.orb.userData.y = y; this.g.add(this.orb); }
-    if (s.type === 'farm') { const w = new Kit(); w.cyl(0.18, 0.18, 0.5, dark, 0, 0, 0, Math.PI / 2); for (let i = 0; i < 4; i++) { w.at(0, 0, 0.15, 0, 1, 0, i * 1.571); w.box(0.12, 2.6, 0.08, wood, 0, 1.3, 0).box(0.75, 1.9, 0.05, pale, 0.32, 1.6, 0); } this.spin = w.mesh(); this.spin.position.set(3, 5.2, -0.8); this.g.add(this.spin); }
-    if (s.type === 'oil') { const w = new Kit(); w.box(0.35, 0.4, 3.6, '#e8842e', 0, 0, 0).add(new THREE.BoxGeometry(0.5, 1.1, 0.6), TC[s.team].a, 0, -0.15, 1.8).cyl(0.06, 0.06, 2, steel, 0, -1.2, 1.9); this.pump = w.mesh(); this.pump.position.set(1, 4.6, -2); this.g.add(this.pump); const p = new Kit(); p.bar([0.7, 2.3, -2.6], [1, 4.6, -2], 0.12, '#e8842e').bar([1.3, 2.3, -1.5], [1, 4.6, -2], 0.12, '#e8842e'); this.g.add(p.mesh()); }
-    const q = new Kit(), r = rng(s.x * 3 + s.z); for (let i = 0; i < 7 + s.r * 3; i++) { const a = r(6.28), d = r(s.r * 1.1); r() < 0.5 ? q.rock(r(0.3, 0.45) * Math.sqrt(s.r), '#a89c88', Math.cos(a) * d, 0.1, Math.sin(a) * d, r(40)) : q.box(r(0.2, 0.5), 0.25, r(0.8, 1.6) * Math.sqrt(s.r), r() < 0.4 ? TC[s.team].b : '#6d5442', Math.cos(a) * d, r(0.1, 0.8), Math.sin(a) * d, r(-0.6, 0.6), r(6), r(-0.5, 0.5)); }
-    this.ruin = q.mesh(toon({ moss: 0.2 })); this.ruin.visible = false; this.g.add(this.ruin); this.setDead(s.dead);
+    this.s = s; this.g = new THREE.Group(); this.g.position.set(s.x, 0, s.z); scene.add(this.g); this.hit = 0; this.level = 1; const T = s.team, add = (o, y = 0) => { o.position.y = y; this.g.add(o); return o; };
+    const k = new Kit(); make[s.type](k, T); this.body = add(k.mesh(toon({ moss: 0.2 })));
+    if (s.r >= 4) { const q = new Kit(); camp(q, T, s.r); add(q.mesh(toon({ flat: true }))); }
+    if (headOf[s.type]) { const h = new Kit(); headOf[s.type](h, T); this.head = add(h.mesh(toon()), HEAD_Y[s.type]); this.aim = T ? -0.8 : 2.4; }
+    if (ORB[s.type]) { const [y, r, col] = ORB[s.type], c = col || TC[T].glow; this.orb = add(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), toon({ color: c, vc: false, glow: c, glowK: 0.55, flat: true })), y); this.orb.userData.y = y; if (s.type === 'oil') { const p = this.orb.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const yy = p.getY(i) / r; if (yy > 0) { const w = Math.max(0.05, 1 - yy * 0.95); p.setXYZ(i, p.getX(i) * w + yy * yy * 0.18, yy * r * 1.25, p.getZ(i) * w); } } this.orb.geometry.computeVertexNormals(); } }
+    if (s.type === 'farm') { const w = new Kit(); for (let i = 0; i < 3; i++) { w.at(0, 0, 0, i * TAU / 3, 1, 0, 0.16); vane(w, TC[T]); } w.at(0, 0, 0); w.cyl(0.34, 0.34, 0.4, brass2, 0, 0, 0, 0, 0, 0, 10); this.spin = add(w.mesh(toon({ flat: true })), 9.35); }
+    if (s.type === 'main') { // the crystal and its slow rings
+      const c = new Kit(), [d, l] = SHARD[T]; c.crystal(1.35, 9.6, 0, 0, 0, 0, 0, d, l); around(5, 0.2, (a, C, S) => c.crystal(0.85, 5.6, C * 1.15, 0, S * 1.15, S * 0.2, -C * 0.2, d, l)); around(7, 0.6, (a, C, S) => c.crystal(0.62, 3.5, C * 1.9, 0, S * 1.9, S * 0.36, -C * 0.36, d, l));
+      this.heart = add(c.mesh(toon({ flat: true, glow: TC[T].b, glowK: 0.55 })), 5.3); this.rings = [[4.9, 0.2, 9, 0.24, 5], [2.9, 0.15, 12.2, -0.3, 3]].map(([R, th, y, tilt, n], i) => { const q = new Kit(), g = new THREE.Group(); q.torus(R, th, brass, 0, 0, 0, 1.571, 0, 0, TAU, 40); around(n, i, (a, C, S) => q.crystal(0.34, 1.7, C * R, -0.6, S * R, 0, 0, d, l).cyl(th * 1.9, th * 1.9, 0.5, brass2, C * R, 0, S * R, 1.571, 0, -a + 1.571, 8)); const m = q.mesh(toon({ flat: true })); g.add(m); g.rotation.z = tilt; g.position.y = y; this.g.add(g); return m; });
+    }
+    const q = new Kit(), r = rng(s.x * 3 + s.z), w = s.r * (s.r >= 4 ? 0.8 : 0.85); q.stack([[0.5, w, w * 0.96, stoneD], [r(0.6, 1), w * 0.82, w * 0.74, s.type === 'small' || s.type === 'farm' ? white : stone]], 0, 12); // broken stump and rubble
+    for (let i = 0; i < 7 + s.r * 3; i++) { const a = r(6.28), d = r(w * 0.5, s.r * 1.15); r() < 0.6 ? q.rock(r(0.3, 0.45) * Math.sqrt(s.r), i % 2 ? stone : stone2, Math.cos(a) * d, r(0.1, 0.9), Math.sin(a) * d, r(40)) : q.box(r(0.2, 0.5), 0.22, r(0.8, 1.6) * Math.sqrt(s.r), r() < 0.4 ? TC[T].b : wood, Math.cos(a) * d, r(0.3, 1.3), Math.sin(a) * d, r(-0.6, 0.6), r(6), r(-0.5, 0.5)); }
+    this.ruin = q.mesh(toon({ moss: 0.5 })); this.ruin.visible = false; this.g.add(this.ruin); this.setDead(s.dead);
   }
   setDead(d) { this.dead = d; for (const o of this.g.children) o.visible = o === this.ruin ? d : !d; this.fall = 0; }
-  setLevel(n) { // prosperity: upgraded bases gain lanterns, gardens and scaffolds
+  setLevel(n) { // prosperity: gold bands on the tower, lanterns and flower boxes around it
     if (n <= this.level || n > 3) { this.level = n || this.level; return; } this.level = n;
-    const k = new Kit(), t = this.s.team, R = this.s.r + 1.1;
-    if (this.s.r < 4) { const w = { mini: 1.7, small: 1.8, mid: 3.4 }[this.s.type] || 2.2, y = this.s.type === 'mid' ? 2.4 : 1.1; for (let i = 0; i < n - 1; i++) for (const [sx, sz, ry] of [[0, 1, 0], [0, -1, 3.14], [1, 0, 1.571], [-1, 0, -1.571]]) { const x = sx * (w / 2 + 0.06), z = sz * (w / 2 + 0.06), yy = y + i * 0.32; k.box(0.5, 0.13, 0.06, '#ffcf4d', x + (sz ? -0.18 : 0), yy, z + (sx ? 0.18 : 0), 0, ry, 0.6).box(0.5, 0.13, 0.06, '#ffcf4d', x + (sz ? 0.18 : 0), yy, z + (sx ? -0.18 : 0), 0, ry, -0.6); } const m = k.mesh(); this.g.add(m); m.visible = !this.dead; return; } // gold chevrons, one per level
-    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + n * 0.5, x = Math.cos(a) * R, z = Math.sin(a) * R; if (n === 2) { k.cyl(0.07, 0.09, 1.9, wood, x, 0.95, z, 0, 0, 0, 6).box(0.36, 0.42, 0.36, '#ffdf8a', x, 2, z).cone(0.36, 0.3, TC[t].roof, x, 2.35, z, 0, 0.785, 0, 4); } else { k.box(1, 0.4, 0.6, wood2, x, 0.2, z, 0, -a); for (let j = -1; j < 2; j++) k.ball(0.26, ['#86ab35', '#f39a8b', '#a3c548'][j + 1], x + Math.cos(a + 1.57) * j * 0.3, 0.55, z + Math.sin(a + 1.57) * j * 0.3, 1, 1); } }
+    const k = new Kit(), t = this.s.team, R = this.s.r + 1.1, B = { small: [1.07, 1.1, 0.42], mid: [1.76, 1.2, 0.5], farm: [2.62, 1.3, 0.5], power: [1.98, 2, 0.5], weapons: [3.38, 0.9, 0.4], oil: [3.34, 0.9, 0.4], main: [3.45, 2.2, 0.4] }[this.s.type];
+    k.torus(B[0], 0.09, '#ffcf4d', 0, B[1] + (n - 2) * B[2], 0, 1.571, 0, 0, TAU, 28);
+    if (this.s.r >= 4) for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + n * 0.5, x = Math.cos(a) * R, z = Math.sin(a) * R; if (n === 2) { k.cyl(0.07, 0.09, 1.9, wood, x, 0.95, z, 0, 0, 0, 6).box(0.36, 0.42, 0.36, '#ffdf8a', x, 2, z).cone(0.36, 0.3, TC[t].roof, x, 2.35, z, 0, 0.785, 0, 4); } else { k.box(1, 0.4, 0.6, fresh, x, 0.2, z, 0, -a); for (let j = -1; j < 2; j++) k.ball(0.26, ['#5da046', '#f08a8a', '#8fbf4a'][j + 1], x + Math.cos(a + 1.57) * j * 0.3, 0.55, z + Math.sin(a + 1.57) * j * 0.3, 1, 1); } }
     const m = k.mesh(); this.g.add(m); m.visible = !this.dead;
   }
   update(dt, t) {
     if (this.dead) return;
     if (this.hit > 0) { this.hit -= dt; this.body.position.x = Math.sin(t * 70) * 0.05 * Math.max(0, this.hit * 5); }
-    if (this.head) { let d = (this.aim - this.head.rotation.y) % 6.283; if (d > Math.PI) d -= 6.283; if (d < -Math.PI) d += 6.283; this.head.rotation.y += d * Math.min(1, dt * 9); this.kick = Math.max(0, (this.kick || 0) - dt * 5); this.head.position.z = -Math.cos(this.head.rotation.y) * this.kick * 0.3; this.head.position.x = -Math.sin(this.head.rotation.y) * this.kick * 0.3; }
-    if (this.orb) { this.orb.position.y = this.orb.userData.y + Math.sin(t * 2 + this.s.x) * 0.12; this.orb.scale.setScalar(1 + Math.sin(t * 5 + this.s.z) * 0.05 + (this.kick || 0) * 0.4); if (!this.head) this.kick = Math.max(0, (this.kick || 0) - dt * 4); }
-    if (this.spin) this.spin.rotation.z = t * 0.8; if (this.pump) this.pump.rotation.x = Math.sin(t * 1.6) * 0.28;
+    this.kick = Math.max(0, (this.kick || 0) - dt * (this.head ? 5 : 4));
+    if (this.head) { let d = (this.aim - this.head.rotation.y) % 6.283; if (d > Math.PI) d -= 6.283; if (d < -Math.PI) d += 6.283; this.head.rotation.y += d * Math.min(1, dt * 9); this.head.position.z = -Math.cos(this.head.rotation.y) * this.kick * 0.3; this.head.position.x = -Math.sin(this.head.rotation.y) * this.kick * 0.3; }
+    if (this.orb) { const f = this.s.type === 'oil' ? 1.5 + Math.sin(t * 11 + this.s.x) * 0.2 : 1, q = 1 + Math.sin(t * 5 + this.s.z) * 0.05 + this.kick * 0.4; this.orb.position.y = this.orb.userData.y + Math.sin(t * 2 + this.s.x) * 0.1; this.orb.scale.set(q, q * f, q); }
+    if (this.spin) this.spin.rotation.y = t * 0.7;
+    if (this.rings) { this.rings[0].rotation.y = t * 0.25; this.rings[1].rotation.y = -t * 0.4; this.heart.scale.setScalar(1 + Math.sin(t * 1.7) * 0.012 + this.kick * 0.05); }
   }
 }
 

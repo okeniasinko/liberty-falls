@@ -56,15 +56,13 @@ const BRUSH_HALF = [
 export const BRUSH = [...BRUSH_HALF, ...BRUSH_HALF.map(([x, z, a, b, t]) => [-x, -z, a, b, t])]
   .map(([x, z, rx, rz, a], id) => ({ id, x, z, rx, rz, a, c: Math.cos(a), s: Math.sin(a) }));
 
-const ring = (cx, cz, r, n, off) => Array.from({ length: n }, (_, i) =>
-  [cx + Math.cos(off + i * 2 * Math.PI / n) * r, cz + Math.sin(off + i * 2 * Math.PI / n) * r]);
-
+// Every outer base is itself a big attacking tower, with two watchtowers on opposite sides so together they cover all of it.
 const BASES_HALF = [
   { type: 'main', x: 98, z: -98, towers: [] },
-  { type: 'weapons', x: 43, z: -97, towers: ring(43, -97, 10, 4, Math.PI / 4).map((p) => ['small', ...p]) },
-  { type: 'power', x: -33, z: -97, towers: [['volt', -43, -92]] },
-  { type: 'farm', x: 98, z: -20, towers: [['mage', 93, -9]] },
-  { type: 'oil', x: 98, z: 48, towers: ring(98, 48, 10, 5, Math.PI / 2).map((p) => ['mini', ...p]) },
+  { type: 'weapons', x: 43, z: -97, towers: [['small', 36.5, -88.5], ['small', 49.5, -105.5]] },
+  { type: 'power', x: -33, z: -97, towers: [['small', -39.5, -88.5], ['small', -26.5, -105.5]] },
+  { type: 'farm', x: 98, z: -20, towers: [['small', 89.5, -13.5], ['small', 106.5, -26.5]] },
+  { type: 'oil', x: 98, z: 48, towers: [['small', 89.5, 54.5], ['small', 106.5, 41.5]] },
   { type: 'mid', x: 69, z: -64, towers: [] },
   { type: 'mid', x: 29, z: -28, towers: [] },
 ];

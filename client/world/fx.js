@@ -46,7 +46,7 @@ export class Fx {
   zap(x, y, z, size, n = 3) { for (let i = 0; i < n; i++) this.glow.add({ sheet: 'zap', x: x + rnd(-0.6, 0.6), y: y + rnd(0, 0.8), z: z + rnd(-0.6, 0.6), size: size * rnd(0.7, 1.2), life: 0.18, fps: 24, phase: i, fadeIn: 0.01, color: '#ffffff' }); }
   // Painted explosion: flash star, fireball that turns to smoke, debris, and a shock ring.
   boom(x, z, r, look) {
-    const tint = look === 'arcwand' ? '#9ff4ff' : look === 'mage' ? '#c8f58a' : look === 'dragon' ? '#d3b8ff' : null;
+    const tint = look === 'arcwand' || look === 'power' ? '#9ff4ff' : look === 'farm' ? '#c8f58a' : look === 'dragon' ? '#d3b8ff' : null;
     if (tint) { this.flare(x, 1, z, r * 2.6, tint, 0.25); this.ring(x, z, r * 1.1, tint); this.zap(x, 0.8, z, r * 0.9, 2); this.spark(x, 0.8, z, 8, [tint, '#fff'], 5 + r * 2); return; }
     const y = groundY(x, z) + 0.2 + r * 0.45;
     this.cards.add({ sheet: 'boom', x, y, z, size: r * 2.6, life: 0.55, rot: rnd(-0.3, 0.3), fadeIn: 0.01 });

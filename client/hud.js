@@ -27,9 +27,10 @@ export class Hud {
       <dt><kbd>E</kbd> hold</dt><dd>Deliver, repair, rebuild or upgrade where you stand</dd><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Tap to assemble a gadget, then hold to aim and release to throw</dd><dt><kbd>Q</kbd> <kbd>V</kbd></dt><dd>Switch weapon, repair weapon</dd><dt><kbd>C</kbd></dt><dd>Workbench: buy items at your Main Base</dd><dt><kbd>B</kbd> <kbd>Tab</kbd></dt><dd>Recall home, scoreboard</dd><dt>Minimap</dt><dd>Click to look anywhere. Move to come back</dd></dl>
       <div class="loop"><b>The loop</b><ol><li>${I('scrap')} Pick up parts around the city.</li><li>${I('heal')} Bring them home: deliver to grow your city, or buy items at the workbench.</li><li>${I('power')} Push with your team: towers, then bases, then their Main Base.</li></ol></div></div>
       <p><b>Win</b> by destroying the enemy Main Base. It blocks 15% of damage for every other position its faction still holds, so take the surrounding bases first.</p>
-      <p><b>Home healing:</b> stand near your Main Base to heal. Supply trucks from your bases feed it, so every base you lose makes it weaker.</p>
+      <p><b>Home healing:</b> your Main Base, where you respawn, is the only place that heals you. Supply trucks from your bases feed it, so every base you lose makes it weaker.</p>
       <p><b>Lost bases</b> add 3 seconds to your respawns. Deliver ${RULES.buybackCost} supplies to remove each penalty; after that, supplies grow your city.</p>
-      <p><b>Beat a goblin</b> and it fights for you, up to ${RULES.maxThralls}. <b>The Mystic Dragon</b> gives your faction +0.8x base attack. <b>The Scrap Titan</b> wrecks buildings faster. <b>Golden reeds</b> hide you until you attack.</p>
+      <p><b>Bases</b> are armed: the main building is a big tower, and two watchtowers beside it cover the rest. Clear the watchtowers first, because the main building takes 70% less damage while one stands.</p>
+      <p><b>Beat a swarm creature</b> and it fights for you, up to ${RULES.maxThralls}. <b>The Mystic Dragon</b> gives your faction +0.8x base attack. <b>The Scrap Titan</b> wrecks buildings faster. <b>Golden reeds</b> hide you until you attack.</p>
       <p><b>Survivors drop parts</b> when they fall. Grab them.</p><button class="close">Got it</button>`;
     $('help').querySelector('.close').onclick = () => this.toggle('help', false);
     this.tips();
@@ -65,7 +66,17 @@ export class Hud {
     const lv = [0, 0]; s.sc.forEach((r, i) => { lv[i < 5 ? 0 : 1] += r[1]; });
     return [0, 1].map((t) => { let p = s.tm[t][3] * 8 + s.tm[t][0] * 1.2 + lv[t] * 1.5; BASES.forEach((b, i) => { if (b.team === t && s.b[i]) p += b.type === 'main' ? 10 : 6 + s.b[i] * 3; }); return p; });
   }
+  // Your five survivors: portrait, health, and a red flash with the amount lost while someone is being hit.
+  team5(s, my) {
+    const box = $('team5'), key = `${my.id}`; if (box.dataset.k !== key) { box.dataset.k = key; this.tm5 = new Map(); box.innerHTML = [...my.roster.values()].filter((h) => h.team === my.team).map((h) => `<button data-id="${h.id}" class="${h.id === my.id ? 'me' : ''}"><img alt="" src="${this.icons[h.role + h.team]}"><b class="l"></b><span class="n"></span><i class="hb"><s></s><em></em></i><span class="q"></span></button>`).join(''); }
+    for (const el of box.children) {
+      const id = +el.dataset.id, u = s.u.find((q) => q[0] === id), r = s.sc.find((q) => q[0] === id), hp = u ? u[5] : 0, max = u ? u[6] : 1, m = this.tm5.get(id) || { hp, hits: [] }; if (hp < m.hp && u) m.hits.push([s.t, m.hp - hp]); m.hp = hp; m.hits = m.hits.filter((q) => s.t - q[0] < 2 && s.t >= q[0]); this.tm5.set(id, m);
+      const lost = Math.round(m.hits.reduce((a, q) => a + q[1], 0)), f = hp / max, dead = !!r[5], cls = `${id === my.id ? 'me ' : ''}${dead ? 'dead' : f < 0.3 ? 'low' : ''}${lost && !dead ? ' hit' : ''}`; if (el.className !== cls) el.className = cls;
+      el.querySelector('em').style.width = el.querySelector('s').style.width = `${f * 100}%`; const t = [r[1], r[7], dead ? `Back in ${r[5]}s` : lost ? `-${lost}` : `${Math.round(f * 100)}%`]; ['.l', '.n', '.q'].forEach((c, i) => { const e = el.querySelector(c); if (e.textContent !== String(t[i])) e.textContent = t[i]; });
+    }
+  }
   update(s, my) { // once per server snapshot
+    this.team5(s, my);
     const me = s.me, row = s.sc.find((r) => r[0] === my.id); this.s = s;
     this.set('k0', s.tm[0][0]); this.set('k1', s.tm[1][0]); this.set('clock', clock(s.t)); this.set('lv', row[1]);
     document.querySelectorAll('.bases i').forEach((e) => { const i = +e.dataset.i, dead = !s.b[i]; e.classList.toggle('x', dead); e.style.setProperty('--h', `${(my.baseHp[i] ?? 1) * 100}%`); });
@@ -82,7 +93,7 @@ export class Hud {
     this.html('buffs', me.buffs.map(([b, t]) => `<span title="${BUFFS[b].desc}">${BUFFS[b].name} ${t}</span>`).join('') + me.items.map((i) => `<span class="item" data-tip="item:${i}">${this.I(i)}</span>`).join(''));
     for (const [id, c, m] of [['kDodge', me.dc, me.dm], ['kUlt', me.uc, me.um]]) { const e = $(id); e.querySelector('.cd').style.setProperty('--p', `${c / m * 100}%`); const t = c > 0 ? (c < 1 ? c.toFixed(1) : Math.ceil(c)) : ''; if (e._t !== t) { e._t = t; e.querySelector('b').textContent = t; e.classList.toggle('ready', !t); } }
     // weapon: picture, magazine, spare, reload ring, wear
-    const w = me.w[me.cur], W = WEAPONS[w[0]], kw = $('kWeapon'); if (this.last.w !== w[0]) { this.last.w = w[0]; kw.querySelector('img').src = this.icons[w[0]]; }
+    const w = me.w[me.cur], W = WEAPONS[w[0]], kw = $('kWeapon'); if (this.last.w !== w[0]) { this.last.w = w[0]; kw.querySelector('img').src = this.icons[w[0]]; $('ammoI').hidden = !W.mag; if (W.mag) $('ammoI').src = this.icons[`a_${w[0]}`]; $('pips').className = `p_${w[0]}`; }
     const d = kw.querySelector('.dur'); d.firstChild.style.width = `${w[1]}%`; d.classList.toggle('low', w[1] < 30);
     this.set('ammo', !W.mag ? 'Melee' : me.rl ? 'Reloading' : `${w[2]}/${w[3] < 0 ? '∞' : w[3]}`); $('ammo').className = W.mag && !me.rl && w[2] <= Math.ceil(W.mag * 0.25) ? 'low' : '';
     kw.querySelector('.rl').style.setProperty('--p', me.rl ? `${(1 - me.rl[0] / me.rl[1]) * 100}%` : '0%'); kw.classList.toggle('reloading', !!me.rl);

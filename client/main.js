@@ -5,7 +5,7 @@ import { BASES, DEPOTS, resolve } from '/shared/map.js';
 import { shared } from './world/kit.js';
 import { buildGround, groundY, Ink } from './world/ground.js';
 import { buildScenery } from './world/scenery.js';
-import { Building, Yard, TC } from './world/buildings.js';
+import { Building, Yard, TC, TOP } from './world/buildings.js';
 import { Hero, Mob, Cart, sentryMesh, gunMesh, lootMesh, trapMesh, shotMesh, RES_COLOR } from './world/actors.js';
 import { Kit, toon } from './world/kit.js';
 import { Fx } from './world/fx.js';
@@ -18,9 +18,9 @@ import { SITE, PACKED, SoloSocket } from './solo.js';
 const touch = matchMedia('(pointer:coarse)').matches || new URLSearchParams(location.search).has('touch'); if (touch) document.body.classList.add('isTouch');
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene(); scene.background = new THREE.Color('#a9d3cf'); scene.fog = new THREE.Fog('#b9d8c9', 62, 190);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#9fd6d2'); scene.fog = new THREE.Fog('#a9d8cd', 62, 185);
 const camera = new THREE.PerspectiveCamera(36, 1, 6, 260), ink = new Ink(renderer);
-scene.add(new THREE.HemisphereLight('#dff0ff', '#a08a5c', 1.35));
+scene.add(new THREE.HemisphereLight('#d3f3f2', '#8a9466', 1.3));
 const sun = new THREE.DirectionalLight('#ffe9c4', 2.5); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 34, bottom: -34, near: 10, far: 150 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
 const SUN = new THREE.Vector3(-34, 62, 30), fx = new Fx(scene), Ld = SUN.clone().normalize(), Lr = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), Ld).normalize(), Lu = new THREE.Vector3().crossVectors(Ld, Lr);
 
@@ -215,6 +215,7 @@ function peek(p) { if (hud) hud.peek = p; $('back').hidden = !p; }
 { let drag = false; const m = $('map'); m.style.pointerEvents = 'auto';
   m.addEventListener('pointerdown', (e) => { if (!joined) return; e.preventDefault(); drag = true; m.setPointerCapture(e.pointerId); peek(hud.toWorld(e)); });
   m.addEventListener('pointermove', (e) => { if (drag) peek(hud.toWorld(e)); }); m.addEventListener('pointerup', () => { drag = false; });
+  $('team5').onclick = (e) => { const b = e.target.closest('[data-id]'), o = b && units.get(+b.dataset.id); if (o) peek(+b.dataset.id === my.id ? null : [o.x, o.z]); };
   $('back').onclick = () => peek(null); $('back').style.pointerEvents = 'auto'; }
 function moveVec() { let x = stick.x, z = stick.z; if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1; if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1; if (keys.has('KeyW') || keys.has('ArrowUp')) z -= 1; if (keys.has('KeyS') || keys.has('ArrowDown')) z += 1; const L = Math.hypot(x, z); return L > 1 ? [x / L, z / L] : [x, z]; }
 let sentKey = '', skipped = false;
@@ -255,9 +256,9 @@ function tick(now, dt) {
       if (y < -0.6 && o.speed > 2 && Math.random() < dt * 9) fx.puff(o.x, o.z, 1, '#e6fbf6', 0.25, 1, -0.3, 0.4);
       bar(o, id, y, bars);
     }
-    for (const m of shots.values()) { const d = m.userData.d, T = now - m.userData.at; if (typeof d[3] === 'string' && d[3].startsWith('lob')) { const k = Math.min(1, d[7] + T * 1.6); m.position.set(d[1] + (d[5] - d[1]) * k, 1.3 + Math.sin(k * Math.PI) * 4.5, d[2] + (d[6] - d[2]) * k); m.rotation.x += dt * 12; } else { m.position.set(d[1] + d[5] * T, 1.3, d[2] + d[6] * T); m.rotation.y = Math.atan2(d[5], d[6]); if (['rocket', 'dragon', 'mage', 'arcwand', 'main', 'mid'].includes(d[3]) && Math.random() < dt * 45) fx.cards.add({ sheet: 'smoke', x: m.position.x, y: 1.3, z: m.position.z, size: d[3] === 'rocket' ? 1 : 0.7, life: 0.45, vy: 0.4, color: { rocket: '#e8e0cf', dragon: '#b98cff', mage: '#b6f25a', arcwand: '#8ff0ff' }[d[3]] || '#fff1c9', grow: 0.8, alpha: 0.8 }); if (d[3] === 'rocket') fx.flare(m.position.x, 1.3, m.position.z, 1.1, '#ffb347', 0.08); } }
+    for (const m of shots.values()) { const d = m.userData.d, T = now - m.userData.at; if (typeof d[3] === 'string' && d[3].startsWith('lob')) { const k = Math.min(1, d[7] + T * 1.6); m.position.set(d[1] + (d[5] - d[1]) * k, 1.3 + Math.sin(k * Math.PI) * 4.5, d[2] + (d[6] - d[2]) * k); m.rotation.x += dt * 12; } else { m.position.set(d[1] + d[5] * T, 1.3, d[2] + d[6] * T); m.rotation.y = Math.atan2(d[5], d[6]); if (['rocket', 'dragon', 'farm', 'oil', 'power', 'arcwand', 'main', 'mid'].includes(d[3]) && Math.random() < dt * 45) fx.cards.add({ sheet: 'smoke', x: m.position.x, y: 1.3, z: m.position.z, size: d[3] === 'rocket' ? 1 : 0.7, life: 0.45, vy: 0.4, color: { rocket: '#e8e0cf', dragon: '#b98cff', farm: '#b6f25a', oil: '#ff9a3c', power: '#8ff0ff', arcwand: '#8ff0ff' }[d[3]] || '#fff1c9', grow: 0.8, alpha: 0.8 }); if (d[3] === 'rocket') fx.flare(m.position.x, 1.3, m.position.z, 1.1, '#ffb347', 0.08); } }
     for (const m of loot.values()) { const g = m.children[0]; g.rotation.y = now * 1.4 + m.position.x; g.position.y = (m.userData.d[1].startsWith('w_') ? 1 : 0.05) + Math.sin(now * 2.6 + m.position.z) * 0.09; }
-    for (const b of structs) if (!b.dead && Math.abs(b.x - my.x) < 44 && Math.abs(b.z - my.z) < 34) bars.push({ x: b.x, y: { main: 17, oil: 10.3, power: 11.2, farm: 7, weapons: 6, mini: 4, small: 3.8, mage: 7.7, volt: 7.6, mid: 7.6 }[b.type], z: b.z, w: b.r >= 4 ? 120 : b.r > 1.6 ? 84 : 52, h: b.r > 1.6 ? 8 : 6, f: b.hp, c: b.team === my.team ? '#5fb4ff' : '#f0563f', name: b.r >= 4 ? STRUCT[b.type].name : '' });
+    for (const b of structs) if (!b.dead && Math.abs(b.x - my.x) < 44 && Math.abs(b.z - my.z) < 34) bars.push({ x: b.x, y: TOP[b.type], z: b.z, w: b.r >= 4 ? 124 : b.r > 1.6 ? 84 : 60, h: b.r > 1.6 ? 8 : 6, f: b.hp, c: b.team === my.team ? '#5fb4ff' : '#f0563f', name: b.r >= 4 ? STRUCT[b.type].name : '' });
     ground(mouse.x / W * 2 - 1, 1 - mouse.y / H * 2, tmp) && (mouse.gx = tmp.x, mouse.gz = tmp.z);
     foot.visible = !me.dead; foot.position.set(my.x, groundY(my.x, my.z) + 0.1, my.z); aimRing.visible = rangeRing.visible = !!aiming && !me.dead;
     if (aiming) { const dx = mouse.gx - my.x, dz = mouse.gz - my.z, L = Math.hypot(dx, dz) || 1, k = Math.min(L, aiming.range) / L; aimRing.position.set(my.x + dx * k, 0.15, my.z + dz * k); aimRing.scale.setScalar(aiming.r); rangeRing.position.set(my.x, 0.14, my.z); rangeRing.scale.setScalar(aiming.range); }
@@ -300,4 +301,4 @@ $('name').value = store.get('lf-name') || ''; $('name').placeholder = 'Survivor'
   await Promise.all([document.fonts.load('20px Lilita'), document.fonts.load('700 13px Barlow')]); await new Promise((r) => setTimeout(r, 30));
   buildGround(scene); land = await buildScenery(scene); icons = { ...renderIcons(), ...ICONS }; hud = new Hud(icons, act); connect(); frame(); $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 500);
 })().catch((e) => { $('loadT').textContent = `Could not start: ${e.message}`; console.error(e); });
-window.__lf = { dbg, my, units, scene, renderer, camera, act, send, snap: () => snap, tick, BASES, ink, fx, ev: onEvent, traps, get hud() { return hud; }, trapMesh, groundY };
+window.__lf = { dbg, my, units, scene, renderer, camera, act, send, snap: () => snap, tick, BASES, ink, fx, ev: onEvent, traps, get hud() { return hud; }, trapMesh, shotMesh, Mob, groundY };

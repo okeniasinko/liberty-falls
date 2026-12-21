@@ -7,7 +7,7 @@ Two factions, Rustborn (top right) and Tidewatch (bottom left), five roles each.
 ## Taken straight from the brief
 
 - The sketch layout: Main Base in each corner, energy and weapons bases along one edge, farm and oil along the other, two mid towers per side, river down the middle with the swarm at its centre.
-- Tower strength: oil has five weak mini towers and weapons has four small ones with the same damage. Farm has one mage tower and energy one volt tower, both much stronger.
+- Every outer base (oil, farm, weapons, energy) is itself one big attacking tower, with two watchtowers on opposite sides that cover the whole yard. The big tower takes 70% less damage while a watchtower stands. Each fires differently: fireballs, slowing spores, a fast cannon, heavy bolts.
 - Every fallen base adds 3 seconds to its owner's respawn and weakens the Main Base.
 - Cooldowns shrink with level. Dodge and ultimate recharge separately.
 - Reeds (the hatched areas) hide you from enemies and their minimap. The server never sends hidden players to the other side, so a modified browser cannot reveal them.
@@ -20,11 +20,11 @@ Two factions, Rustborn (top right) and Tidewatch (bottom left), five roles each.
 | Dragon gives +0.8 damage | Adds 0.8x your base attack to every hit, for the whole faction, for 80 seconds |
 | Lost bases weaken the main tower | The Main Base blocks 15% of damage for each of the six other positions still standing |
 | Bring supplies to undo lost bases | 45 supplies at the Main Base remove one 3 second penalty |
-| Mid towers match energy and oil | One cannon at energy strength plus a second gun at oil strength |
+| Mid towers match energy and oil | One heavy cannon plus a second light gun |
 | City prosperity | Supplies beyond penalties raise the city to level 4; each level gives 4% health and damage |
 | Supply chain | Trucks drive from bases to the Main Base and can be destroyed for loot |
 | Items like Mobile Legends | A workbench at the Main Base sells 8 items (6 slots) and two weapon tiers, paid in parts. Recipes are shown like a crafting table |
-| Heal near the main tower, less as supplies drop | Within 16 m of your Main Base you heal 2.5% to 14.5% of your health a second. Each base's trucks feed the rate, and it fades by half every 90 s, so lost bases mean weaker healing |
+| Heal near the main tower, less as supplies drop | Your Main Base is the only place that heals (medic skills and Leech Fangs still work in a fight). Within 16 m of it you heal at least 2.5% of your health a second. The farm adds 1.5% per level. Each base's trucks feed the rate, and it fades by half every 90 s, so lost bases mean weaker healing |
 | Levelling makes you stronger | Each level adds the role's health and attack per level (for example +150 health, +8 attack for the Attacker) |
 | Kills drop supplies | A downed survivor drops 3 or more piles of parts, marked with a gold beam |
 | Weapons with ammunition | Guns have magazines and reload. Found guns carry spare rounds; when those run out each reload uses 1 ammo or energy you carry |

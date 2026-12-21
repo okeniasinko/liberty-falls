@@ -40,11 +40,15 @@ export function toon(o = {}) {
         { vec2 q=vWP.xz+vWP.y*vec2(.7,-.6);
           ${o.flat ? '' : `float b=fbm(q*.85); diffuseColor.rgb*=mix(.9,1.07,smoothstep(.42,.58,b));
           diffuseColor.rgb*=1.-.1*step(.71,vn(q*2.6+11.));`}
+          ${o.leafy ? `float lit=dot(normalize(vWN),vec3(-.42,.80,.40))+(vn(q*2.1+5.)-.5)*.75+(vn(q*5.3)-.5)*.35;
+          diffuseColor.rgb*=mix(vec3(.50,.70,.78),vec3(1.),smoothstep(.10,.16,lit)); diffuseColor.rgb*=mix(vec3(1.),vec3(1.62,1.42,.92),smoothstep(.60,.66,lit)); diffuseColor.rgb*=mix(vec3(1.),vec3(1.22,1.16,.9),smoothstep(.95,1.,lit));` : ''}
+          ${o.gore ? `diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.45,1.5,1.45),smoothstep(.0,.06,vWN.y-.35+(vn(q*3.1)-.5)*.6)*.7); float vv=abs(vn(q*2.4+31.)-.5); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,.62,.62),(1.-smoothstep(.012,.022,vv))*.4);` : ''}
           ${o.rust ? `float r=fbm(q*${(o.rustScale || 0.6).toFixed(2)}+21.); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.33,.17),smoothstep(${(0.66 - o.rust * 0.12).toFixed(3)},${(0.69 - o.rust * 0.12).toFixed(3)},r)*.42);` : ''}
           ${o.moss ? `float g=fbm(vWP.xz*.55+vWP.y*.35)+vWN.y*.62-.62; float gm=smoothstep(${(0.74 - o.moss * 0.4).toFixed(3)},${(0.76 - o.moss * 0.4).toFixed(3)},g);
           vec3 gc=mix(vec3(.30,.42,.12),vec3(.40,.52,.16),step(.5,vn(vWP.xz*1.6+vWP.y))); diffuseColor.rgb=mix(diffuseColor.rgb,gc,gm);` : ''}
         }`);
   };
+  if (o.soft) m.depthWrite = false; // small plants leave no depth, so the ink pass draws no outline round every blade
   m.customProgramCacheKey = () => key;
   cache.set(key, m); return m;
 }
@@ -84,6 +88,19 @@ export class Kit {
     g.computeVertexNormals(); return this.add(g, c, x, y, z, 0, seed, 0, s);
   }
   loft(rings, x, y, z, rx, ry, rz, s) { return this.add(loft(rings), null, x, y, z, rx, ry, rz, s); }
+  // a stack of round or many-sided drums, each starting exactly where the last one ends: [height, bottom radius, top radius, colour]
+  stack(list, y = 0, seg = 16, x = 0, z = 0) { for (const [h, r0, r1, c] of list) { if (h > 0) this.cyl(r1, r0, h, c, x, y + h / 2, z, 0, 0, 0, seg); y += h; } return y; }
+  // tapering tube through points, for roots, tusks, tentacles and vines
+  tube(pts, r0, r1, c, tip = c, seg = 14, side = 7, lump = 0) {
+    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), g = new THREE.TubeGeometry(curve, seg, 1, side), p = g.attributes.position, col = new Float32Array(p.count * 3), v = new THREE.Vector3(), A = new THREE.Color(c), B = new THREE.Color(tip), q = new THREE.Color();
+    for (let i = 0; i <= seg; i++) { const t = i / seg, P = curve.getPointAt(t), r = (r0 + (r1 - r0) * t) * (1 + lump * Math.sin(i * 2.4)) * (i === seg ? 0.35 : 1); q.copy(A).lerp(B, t); for (let j = 0; j <= side; j++) { const k = i * (side + 1) + j; v.fromBufferAttribute(p, k).sub(P).multiplyScalar(r).add(P); p.setXYZ(k, v.x, v.y, v.z); col.set([q.r, q.g, q.b], k * 3); } }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return this.add(g, null);
+  }
+  crystal(r, h, x, y, z, rx = 0, rz = 0, dark = '#2aa7a0', light = '#d6fff4') { // faceted shard, lighter towards the tip
+    const g0 = new THREE.CylinderGeometry(r, r * 0.55, h * 0.4, 6, 1).translate(0, h * 0.2, 0).toNonIndexed(), g1 = new THREE.ConeGeometry(r, h * 0.6, 6, 1).translate(0, h * 0.7, 0).toNonIndexed(), A = new THREE.Color(dark), B = new THREE.Color(light), q = new THREE.Color();
+    for (const g of [g0, g1]) { g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { q.copy(A).lerp(B, Math.min(1, Math.max(0, p.getY(i) / h * 0.75 + n.getX(i) * -0.16 + n.getZ(i) * 0.12 + 0.12))); col.set([q.r, q.g, q.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); this.add(g, null, x, y, z, rx, 0, rz); }
+    return this;
+  }
   geo() { const g = mergeGeometries(this.parts); this.parts = []; return g; }
   mesh(mat = toon(), shadow = true) { const m = new THREE.Mesh(this.geo(), mat); m.castShadow = shadow; m.receiveShadow = true; return m; }
 }
@@ -113,23 +130,24 @@ export class Scatter {
     for (const [k, list] of this.sets) {
       const d = defs[k.split('|')[0]], im = new THREE.InstancedMesh(d.geo, d.mat, list.length);
       list.forEach(([m, col], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c.set(col ?? 0xffffff)); });
-      im.castShadow = d.shadow !== false; im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im);
+      im.castShadow = d.shadow !== false; im.receiveShadow = true; if (!d.mat.depthWrite) im.renderOrder = 1; im.computeBoundingSphere(); this.scene.add(im);
     }
   }
 }
 
-// Leafy clump: rounded leaves laid over a ball, shaded as one soft volume.
-export function leafClump(n = 64, size = 0.34, seed = 3, dark = '#55802a', mid = '#8fb33c', light = '#cfdf62') {
-  const r = rng(seed), geos = [], A = new THREE.Color(dark), B = new THREE.Color(mid), D = new THREE.Color(light), up = new THREE.Vector3(0, 0, 1), c = new THREE.Color();
-  const core = new THREE.IcosahedronGeometry(0.8, 1).toNonIndexed(); core.deleteAttribute('uv'); paint(core, dark, 0.2); geos.push(core);
-  for (let i = 0; i < n; i++) {
-    const y = 1 - 1.75 * (i + 0.5) / n, a = i * 2.39996, q = Math.sqrt(Math.max(0, 1 - y * y)), dir = new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q).normalize();
-    const g = new THREE.CircleGeometry(size * r(0.75, 1.25), 5).toNonIndexed(); g.deleteAttribute('uv'); g.scale(1, 1.15, 1);
-    const tilt = dir.clone().add(new THREE.Vector3(r(-0.5, 0.5), r(0, 0.6), r(-0.5, 0.5))).normalize();
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, tilt)); const R = r(0.8, 1.02); g.translate(dir.x * R, dir.y * R, dir.z * R);
-    const t = THREE.MathUtils.clamp(y * 0.55 + 0.45 + r(-0.18, 0.18), 0, 1); c.copy(A).lerp(B, Math.min(1, t * 2)).lerp(D, Math.max(0, t * 2 - 1));
-    const cnt = g.attributes.position.count, col = new Float32Array(cnt * 3); for (let j = 0; j < cnt; j++) { g.attributes.normal.setXYZ(j, dir.x, dir.y, dir.z); col.set([c.r, c.g, c.b], j * 3); }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); geos.push(g);
+// Painted foliage: a few soft lobes that read as one rounded mass, with a ruffled edge of small leaves.
+export function leafMass(lobes = 7, seed = 3, dark = '#2c6b4d', light = '#4f9a4a', flat = 1, leaves = 34, detail = 1) {
+  const r = rng(seed), geos = [], A = new THREE.Color(dark), B = new THREE.Color(light), c = new THREE.Color(), up = new THREE.Vector3(0, 0, 1), P = [];
+  const colour = (g, f) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), p = g.attributes.position; for (let i = 0; i < n; i++) { c.copy(A).lerp(B, THREE.MathUtils.clamp(p.getY(i) * 0.6 / flat + 0.4 + f, 0, 1)); a.set([c.r, c.g, c.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); };
+  for (let i = 0; i < lobes; i++) { const a = i * 2.39996 + seed, y = i === 0 ? 0.32 : r(-0.25, 0.32), d = i === 0 ? 0 : r(0.42, 0.62); P.push([Math.cos(a) * d, y * flat, Math.sin(a) * d, i === 0 ? 0.68 : r(0.4, 0.56)]); }
+  for (const [x, y, z, R] of P) {
+    const g = new THREE.IcosahedronGeometry(1, detail + (R > 0.6 ? 1 : 0)); g.deleteAttribute('uv'); const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const w = 1 + Math.sin(v.x * 5 + seed + x * 9) * 0.07 + Math.sin(v.z * 6 + v.y * 4 + z * 7) * 0.07; const q = v.clone(); p.setXYZ(i, x + v.x * R * w, y + v.y * R * w * flat, z + v.z * R * w); q.multiplyScalar(0.6).add(new THREE.Vector3(x, y * 0.6 + 0.12, z).multiplyScalar(0.75)).normalize(); n.setXYZ(i, q.x, q.y, q.z); }
+    colour(g, 0); geos.push(g);
+  }
+  for (let i = 0; i < leaves; i++) { // the ruffled edge
+    const [x, y, z, R] = P[i % P.length], a = r(6.283), e = r(-0.15, 0.95), q = Math.sqrt(Math.max(0, 1 - e * e)), dir = new THREE.Vector3(Math.cos(a) * q, e, Math.sin(a) * q), g = new THREE.CircleGeometry(r(0.09, 0.15), 4).toNonIndexed(); g.deleteAttribute('uv'); g.scale(0.62, 1.35, 1); g.rotateZ(r(6.28));
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir.clone().add(new THREE.Vector3(r(-0.8, 0.8), r(-0.2, 0.8), r(-0.8, 0.8))).normalize())); g.translate(x + dir.x * R * 1.04, y + dir.y * R * 1.04 * flat, z + dir.z * R * 1.04); for (let j = 0; j < g.attributes.normal.count; j++) g.attributes.normal.setXYZ(j, dir.x, dir.y, dir.z); colour(g, r(0, 0.35)); geos.push(g);
   }
   return mergeGeometries(geos);
 }

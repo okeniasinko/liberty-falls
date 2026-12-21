@@ -103,3 +103,18 @@ test('a fallen survivor drops parts, and mines and shock grenades throw people',
   e.hp = e.maxHp; put(e, x2 + 6, z2); o.gadgets.snare = 1; o.input.ax = x2 + 5; o.input.az = z2; o.acts.push({ k: 'gadget', v: 'snare' }); run(g2, 1.2);
   assert.ok(Math.hypot(e.x - (x2 + 5), e.z - z2) > 2.5, 'pushed away from the blast'); assert.ok(e.stunUntil > g2.t);
 });
+
+test('every outer base is one attacking main building with two watchtowers covering it', () => {
+  const outer = new Game().bases.filter((b) => !['main', 'mid'].includes(b.type)); assert.equal(outer.length, 8);
+  for (const b of outer) {
+    assert.deepEqual(b.towers.map((t) => t.type), ['small', 'small'], b.type);
+    const { g } = arena(), base = g.base(b.team, b.type), foe = hero(g, 1 - b.team, 'tank'); for (const t of base.towers) g.hurt(t, 1e9, foe); assert.ok(base.alive && !base.core.dead);
+    put(foe, base.x + 7, base.z + 7); const hp = foe.hp; for (let i = 0; i < 5 / TICK && foe.hp === hp && !foe.dead; i++) g.step(TICK); assert.ok(foe.hp < hp || foe.dead, `${b.type} shoots back`);
+  }
+});
+
+test('health only comes back at your own main base', () => {
+  const { g, x, z } = arena(), h = hero(g, 1, 'attacker'), farm = g.base(1, 'farm'), main = g.base(1, 'main');
+  for (const [px, pz] of [[x, z], [farm.x + 6, farm.z + 6]]) { put(h, px, pz); h.hp = 500; run(g, 4); assert.ok(h.hp <= 500, 'no healing out here'); }
+  put(h, main.x + 9, main.z); h.hp = 500; run(g, 2); assert.ok(h.hp > 500);
+});
