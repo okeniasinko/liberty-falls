@@ -46,41 +46,60 @@ export const ROLES = {
 export const ROLE_IDS = Object.keys(ROLES);
 
 // mul scales the role's own damage per second, so a found weapon is an upgrade for any role.
+// Guns hold a magazine and reload when it is empty (or on X). Your own weapon has endless spare rounds.
+// Found weapons come with spare magazines; when those run out, one reload costs one carried refill resource.
 export const WEAPONS = {
   hammer:   { name: 'Sledgehammer', sig: true, type: 'melee', range: 3.9, arc: 1.9, rate: 1.1, mul: 1, wear: 0.35 },
-  smg:      { name: 'Twin SMG', sig: true, type: 'shot', range: 11.5, rate: 2.4, mul: 1, speed: 42, wear: 0.2 },
-  arcwand:  { name: 'Arc Pointer', sig: true, type: 'shot', range: 12, rate: 0.85, mul: 1, speed: 26, aoe: 2.6, wear: 0.5 },
-  syringe:  { name: 'Dart Gun', sig: true, type: 'shot', range: 10.5, rate: 1.25, mul: 1, speed: 34, leech: 0.55, wear: 0.35 },
-  nailgun:  { name: 'Nail Gun', sig: true, type: 'shot', range: 9.5, rate: 1.4, mul: 1, speed: 36, wear: 0.3 },
+  smg:      { name: 'Twin SMG', sig: true, type: 'shot', range: 11.5, rate: 2.4, mul: 1, speed: 42, wear: 0.2, mag: 24, reload: 1.5 },
+  arcwand:  { name: 'Arc Pointer', sig: true, type: 'shot', range: 12, rate: 0.85, mul: 1, speed: 26, aoe: 2.6, wear: 0.5, mag: 8, reload: 1.6 },
+  syringe:  { name: 'Dart Gun', sig: true, type: 'shot', range: 10.5, rate: 1.25, mul: 1, speed: 34, leech: 0.55, wear: 0.35, mag: 10, reload: 1.5 },
+  nailgun:  { name: 'Nail Gun', sig: true, type: 'shot', range: 9.5, rate: 1.4, mul: 1, speed: 36, wear: 0.3, mag: 14, reload: 1.4 },
   blade:    { name: 'Rebar Sword', type: 'melee', range: 4.1, arc: 2.2, rate: 1.6, mul: 1.45, wear: 1.1 },
-  rocket:   { name: 'Rocket Launcher', type: 'shot', range: 13.5, rate: 0.7, mul: 1.2, speed: 24, aoe: 3.4, siege: 1.7, cost: ['ammo', 0.5], wear: 3 },
-  laser:    { name: 'Laser Rifle', type: 'beam', range: 14, rate: 3, mul: 1.3, cost: ['energy', 0.12], wear: 0.6 },
-  scrapgun: { name: 'Scrap Cannon', type: 'cone', range: 7.5, arc: 0.8, rate: 1.0, mul: 1.5, cost: ['ammo', 0.3], wear: 1.8 },
+  rocket:   { name: 'Rocket Launcher', type: 'shot', range: 13.5, rate: 0.7, mul: 1.2, speed: 24, aoe: 3.4, siege: 1.7, wear: 2, mag: 3, reload: 2.2, spare: 9, refill: 'ammo' },
+  laser:    { name: 'Laser Rifle', type: 'beam', range: 14, rate: 3, mul: 1.3, wear: 0.5, mag: 30, reload: 2, spare: 60, refill: 'energy' },
+  scrapgun: { name: 'Scrap Cannon', type: 'cone', range: 7.5, arc: 0.8, rate: 1.0, mul: 1.5, wear: 1.4, mag: 5, reload: 1.8, spare: 15, refill: 'ammo' },
 };
 export const FOUND_WEAPONS = ['blade', 'rocket', 'laser', 'scrapgun'];
 
-// Tap once to assemble, tap again to use.
+// Tap once to assemble (two of each), tap again to throw or place.
 export const GADGETS = {
-  smoke:  { name: 'Smoke Bomb', desc: 'Hides everyone inside', cost: { scrap: 1, wires: 1 }, throw: 14 },
-  fire:   { name: 'Firebomb', desc: 'Burns units and buildings', cost: { ammo: 1, energy: 1 }, throw: 14 },
-  flash:  { name: 'Flashbang', desc: 'Stuns, blinds towers', cost: { energy: 1, wires: 1 }, throw: 14 },
-  spikes: { name: 'Spike Trap', desc: 'Damages and slows', cost: { metal: 2 }, throw: 3 },
-  snare:  { name: 'Shock Snare', desc: 'Roots the first enemy', cost: { wires: 2, energy: 1 }, throw: 3 },
-  mine:   { name: 'Scrap Mine', desc: 'Large explosion', cost: { ammo: 2, metal: 1 }, throw: 3 },
+  smoke:  { name: 'Smoke Bomb', desc: 'A thick cloud. Everyone inside is hidden from enemies outside it.', cost: { scrap: 1, wires: 1 }, throw: 14 },
+  fire:   { name: 'Firebomb', desc: 'Sets the ground alight for 6 s. Burns units, and buildings twice as hard.', cost: { ammo: 1, energy: 1 }, throw: 14 },
+  flash:  { name: 'Flashbang', desc: 'Blinds everyone who sees it. Stuns enemies near it and blinds towers.', cost: { energy: 1, wires: 1 }, throw: 14 },
+  spikes: { name: 'Bear Trap', desc: 'Placed at your feet. Snaps shut on the first enemy: holds them 1.8 s and hurts.', cost: { metal: 2 }, throw: 3 },
+  snare:  { name: 'Shock Grenade', desc: 'Blasts nearby enemies apart, then stuns them for 1.2 s where they land.', cost: { wires: 2, energy: 1 }, throw: 14 },
+  mine:   { name: 'Scrap Mine', desc: 'Placed at your feet. Explodes and flings enemies somewhere nearby.', cost: { ammo: 2, metal: 1 }, throw: 3 },
 };
 export const GADGET_IDS = Object.keys(GADGETS);
 export const GADGET_MAX = 3;
 
-// Bought with tokens, up to 4 ranks each. Price is base + rank * step.
-export const UPGRADES = {
-  damage: { name: 'Sharpened Parts', desc: '+9% damage', per: 0.09 },
-  armor:  { name: 'Car Door Plating', desc: '+5% damage blocked', per: 0.05 },
-  health: { name: 'Canned Rations', desc: '+9% health', per: 0.09 },
-  speed:  { name: 'Good Boots', desc: '+4% move speed', per: 0.04 },
+// Items, bought from the workbench at your Main Base with the parts you carry. Six slots, one of each.
+export const ITEMS = {
+  boots:   { name: 'Swift Boots', desc: '+12% move speed', cost: { scrap: 3, wires: 2 }, speed: 0.12 },
+  trigger: { name: 'Hair Trigger', desc: '+20% attack speed', cost: { metal: 2, wires: 2, ammo: 2 }, rate: 0.2 },
+  blade:   { name: 'Sharpened Edge', desc: '+15% damage', cost: { metal: 4, scrap: 2 }, dmg: 0.15 },
+  vest:    { name: 'Car Door Vest', desc: '+10% damage blocked', cost: { metal: 3, scrap: 3 }, armor: 0.10 },
+  rations: { name: 'Canned Rations', desc: '+15% health', cost: { energy: 2, scrap: 4 }, hp: 0.15 },
+  battery: { name: 'Spare Battery', desc: 'Skills recharge 15% faster', cost: { energy: 4, wires: 2 }, cd: 0.15 },
+  fangs:   { name: 'Leech Fangs', desc: 'Heal 8% of the damage you deal', cost: { energy: 3, ammo: 2, metal: 1 }, leech: 0.08 },
+  drill:   { name: 'Siege Drill', desc: '+40% damage to buildings', cost: { metal: 3, ammo: 3 }, siege: 0.4 },
 };
-export const UPGRADE_IDS = Object.keys(UPGRADES);
-export const upgradePrice = (rank) => 3 + rank * 3;
-
+export const ITEM_IDS = Object.keys(ITEMS);
+export const ITEM_SLOTS = 6;
+// Weapon tiers, also at the workbench: each adds 12% damage and fully repairs.
+export const TIER_COST = [{ metal: 3, scrap: 2, wires: 1 }, { metal: 5, scrap: 3, wires: 2, energy: 2 }];
+export const TIER_DMG = 0.12;
+// The Main Base heals its own side within HEAL_R. The rate grows with the supplies its trucks brought lately.
+export const BASE_HEAL = { r: 16, min: 0.025, per: 0.0011, max: 0.12, halfLife: 90, start: 80 };
+// What carrying each part is for (shown in the HUD).
+export const RES_INFO = {
+  energy: 'Charges the Laser Rifle. Used for Firebombs, Flashbangs, Shock Grenades and battery items.',
+  scrap: 'Common junk. Used for Smoke Bombs, boots, vests and rations. Repairs anything.',
+  metal: 'Plates and pipes. Used for Bear Traps, mines, blades and weapon tiers. Repairs weapons best.',
+  wires: 'Used for Smoke Bombs, Flashbangs, Shock Grenades and most gadgets and items.',
+  ammo: 'Reloads the Rocket Launcher and Scrap Cannon. Used for Firebombs, mines and the Hair Trigger.',
+};
+// Towers aim with a turret head; level raises damage 15% and health 22% per level.
 export const STRUCT = {
   main:    { name: 'Main Base', hp: 20000, r: 7.5, dmg: 300, rate: 0.9, range: 18, speed: 30 },
   oil:     { name: 'Oil Base', hp: 7000, r: 4 },

@@ -10,6 +10,7 @@ export const WATER_Y = -0.4;
 
 const LANE = [[98, -98], [43, -97], [-33, -97], [-88, -98], [-97, -90], [-98, -48], [-98, 20], [-98, 98]];
 export const ROADS = [LANE, LANE.map(([x, z]) => [-x, -z]), [[98, -98], [69, -64], [29, -28], [-29, 28], [-69, 64], [-98, 98]]];
+const SEGS = ROADS.flatMap((R) => R.slice(1).map((b, i) => [R[i], b]));
 const roadDist = (x, z) => {
   let m = 1e9;
   for (const R of ROADS) for (let i = 0; i < R.length - 1; i++) {
@@ -38,41 +39,43 @@ export function buildGround(scene) {
   const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, groundY(p.getX(i), p.getZ(i))); g.computeVertexNormals();
   const m = toon({ vc: false, flat: true, ground: 1 }).clone();
   m.onBeforeCompile = (s) => {
-    s.uniforms.uData = { value: data };
+    s.uniforms.uData = { value: data }; s.uniforms.uSeg = { value: SEGS.map(([a, b]) => new THREE.Vector4(a[0], a[1], b[0], b[1])) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWP; uniform sampler2D uData; ${NOISE}
+      varying vec3 vWP; uniform sampler2D uData; uniform vec4 uSeg[${SEGS.length}]; ${NOISE}
       vec2 slab(vec2 p){ vec2 n=floor(p), f=fract(p); float a=8.,b=8.; float id=0.; // distance to crack, stone id
         for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j); vec2 o=vec2(h21(n+g),h21(n+g+37.))*.62+.19; float d=length(g+o-f); if(d<a){ b=a; a=d; id=h21(n+g+9.); } else if(d<b) b=d; }
         return vec2(b-a,id); }`)
       .replace('#include <color_fragment>', `
       { vec2 p=vWP.xz; vec4 t=texture2D(uData,p/${(2 * EXT).toFixed(1)}+.5)*2.-1.;
-        float n=fbm(p*.35), f=fbm(p*1.15+30.), q=vn(p*3.4), wob=(f-.5)*3.2+(q-.5)*.8;
-        float road=t.r*10.+wob, river=t.g*14.+(f-.5)*2.2, plaza=t.b*10.+wob*.5, dust=t.a*14.+(n-.5)*9.;
-        // grass, painted in flat overlapping dabs
-        vec3 c=mix(vec3(.585,.66,.295),vec3(.525,.615,.26),step(.52,fbm(p*.3+40.)));
-        c=mix(c,c*.93,step(.55,f)); c=mix(c,vec3(.665,.715,.35),step(.62,fbm(p*.55+70.))); c=mix(c,vec3(.74,.765,.43),step(.76,vn(p*1.3+5.))*.55);
-        // bare earth where the city wore the ground away
-        vec3 e=mix(vec3(.835,.70,.505),vec3(.875,.75,.56),step(.5,fbm(p*.5+3.))); e=mix(e,vec3(.765,.62,.435),step(.64,fbm(p*.7+12.))*.8);
-        e=mix(e,vec3(.92,.81,.62),step(.8,vn(p*2.2+91.)));
-        float bare=max(smoothstep(.485,.50,fbm(p*.11+4.)+ (f-.5)*.2), 1.-smoothstep(-.3,.3,dust));
-        float rim=smoothstep(.45,.475,fbm(p*.11+4.)+(f-.5)*.2); c=mix(c,vec3(.49,.53,.235),rim*(1.-bare)*.7);
-        c=mix(c,e,bare);
-        // cracked road slabs with weeds in the joints
-        vec2 s1=slab(p*.42); vec3 r=mix(vec3(.60,.575,.53),vec3(.685,.655,.60),s1.y); r=mix(r,vec3(.53,.51,.475),step(.64,fbm(p*.7+50.)));
-        float gap=1.-smoothstep(.03,.055,s1.x); r=mix(r,mix(vec3(.36,.33,.28),vec3(.42,.50,.2),step(.5,n)),gap*.9);
-        float rd=(1.-smoothstep(-.15,.15,road))*(1.-step(.665,fbm(p*.42+17.)));
-        c=mix(c,c*.72,(1.-smoothstep(.0,.7,abs(road)))*.5*(1.-rd)); c=mix(c,r,rd);
-        // paved plazas under the bases
-        vec2 g2=abs(fract(p*.36+vec2(0.,.5*step(1.,mod(floor(p.x*.36),2.))))-.5); float ln=1.-smoothstep(.012,.03,.5-max(g2.x,g2.y));
-        vec3 pl=mix(vec3(.735,.69,.60),vec3(.80,.76,.67),h21(floor(p*.36+vec2(0.,.5*step(1.,mod(floor(p.x*.36),2.)))))); pl=mix(pl,vec3(.62,.585,.51),step(.62,fbm(p*.8+9.)));
-        pl=mix(pl,vec3(.44,.41,.35),ln*.8); float pm=1.-smoothstep(-.12,.12,plaza); c=mix(c,vec3(.40,.37,.30),(1.-smoothstep(0.,.45,abs(plaza)))*.55); c=mix(c,pl,pm*(1.-step(.67,fbm(p*.5+2.))));
+        float n=fbm(p*.05), f=fbm(p*.18+30.);
+        // exact distance to the road centre line, and how far along that road this point is
+        float rc=1e9, al=0.; for(int i=0;i<${SEGS.length};i++){ vec4 s=uSeg[i]; vec2 d=s.zw-s.xy; float L2=dot(d,d), h=clamp(dot(p-s.xy,d)/L2,0.,1.), q=length(p-s.xy-d*h); if(q<rc){ rc=q; al=h*sqrt(L2); } }
+        float road=rc-4.4, river=t.g*14.+(f-.5)*1.2, plaza=t.b*10.+(f-.5)*.6, dust=t.a*14.+(n-.5)*5.;
+        // grass: two soft greens in broad patches, gently lit, nothing that flickers
+        vec3 c=mix(vec3(.56,.665,.30),vec3(.50,.615,.27),smoothstep(.38,.62,fbm(p*.05+40.)));
+        c=mix(c,vec3(.63,.71,.355),smoothstep(.52,.78,fbm(p*.09+70.))*.55); c*=.975+.05*fbm(p*.45);
+        // worn earth
+        vec3 e=mix(vec3(.84,.725,.535),vec3(.79,.665,.475),smoothstep(.35,.7,fbm(p*.16+3.)));
+        float bare=max(smoothstep(.47,.55,fbm(p*.06+4.)+(f-.5)*.12), 1.-smoothstep(-1.6,1.6,dust)); c=mix(c,e,bare);
+        // smooth asphalt with a light curb, a soft verge shadow, faded patches and yellow centre dashes
+        vec3 asp=mix(vec3(.45,.455,.47),vec3(.50,.50,.505),smoothstep(.3,.7,fbm(p*.12+50.)));
+        asp=mix(asp,vec3(.405,.41,.425),smoothstep(.6,.72,fbm(p*.2+17.))*.6);
+        vec2 s1=slab(p*.2); asp=mix(asp,asp*.86,(1.-smoothstep(.0,.035,s1.x))*.5*smoothstep(.56,.7,fbm(p*.25+9.)));
+        float curb=smoothstep(-1.,-.75,road)*(1.-smoothstep(-.15,.05,road)); asp=mix(asp,vec3(.80,.775,.71),curb);
+        float dash=(1.-smoothstep(.16,.21,rc))*(1.-smoothstep(.19,.23,abs(fract(al/6.)-.5)))*smoothstep(2.,4.,river)*(1.-smoothstep(-.5,.5,-plaza));
+        asp=mix(asp,vec3(.93,.79,.33),dash*.92);
+        c=mix(c,c*.8,(1.-smoothstep(0.,1.4,road))); c=mix(c,asp,1.-smoothstep(-.06,.06,road));
+        // calm paved plazas under the bases: big slabs, soft joints
+        vec2 tp=p*.24+vec2(0.,.5*step(1.,mod(floor(p.x*.24),2.))); vec2 g2=abs(fract(tp)-.5); float grout=smoothstep(.465,.492,max(g2.x,g2.y));
+        vec3 pl=mix(vec3(.79,.755,.675),vec3(.835,.80,.72),h21(floor(tp))); pl=mix(pl,vec3(.74,.70,.62),smoothstep(.6,.75,fbm(p*.2+9.))*.6); pl=mix(pl,vec3(.64,.605,.53),grout*.75);
+        float pm=1.-smoothstep(-.2,.2,plaza); c=mix(c,c*.78,(1.-smoothstep(0.,1.,plaza))*(1.-pm)*.6); c=mix(c,pl,pm);
         // river bank, wet sand, riverbed
-        c=mix(c,mix(vec3(.80,.70,.50),vec3(.72,.60,.42),step(.5,f)),1.-smoothstep(1.5,1.75,river)); c=mix(c,vec3(.50,.47,.36),1.-smoothstep(.1,.4,river)); c=mix(c,vec3(.20,.42,.41),1.-smoothstep(-2.4,-1.6,river));
-        float edge=max(abs(p.x),abs(p.y)); c*=mix(1.,.82,smoothstep(116.,150.,edge));
+        c=mix(c,mix(vec3(.82,.72,.53),vec3(.76,.645,.46),smoothstep(.4,.6,f)),1.-smoothstep(1.4,1.8,river)); c=mix(c,vec3(.52,.49,.38),1.-smoothstep(.1,.5,river)); c=mix(c,vec3(.22,.44,.43),1.-smoothstep(-2.4,-1.6,river));
+        float edge=max(abs(p.x),abs(p.y)); c*=mix(1.,.84,smoothstep(116.,150.,edge));
         diffuseColor.rgb=pow(c,vec3(2.0)); }`);
   };
-  m.customProgramCacheKey = () => 'ground';
+  m.customProgramCacheKey = () => 'ground2';
   const ground = new THREE.Mesh(g, m); ground.receiveShadow = true; scene.add(ground);
 
   const water = new THREE.Mesh(new THREE.PlaneGeometry(EXT * 2, EXT * 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
@@ -88,7 +91,6 @@ export function buildGround(scene) {
         #include <colorspace_fragment>
       }` }));
   water.position.y = WATER_Y; scene.add(water);
-  markings(scene);
 }
 
 // Faded road paint: lane dashes, crosswalks and faction rings.

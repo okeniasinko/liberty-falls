@@ -90,14 +90,20 @@ export class Hero {
   }
   setGun(id) { if (this.gunId === id) return; this.gunId = id; this.grip.clear(); this.grip.add(gunMesh(id)); if (this.off) { this.arms[0].remove(this.off); this.off = null; } if (id === 'smg') { this.off = gunMesh(id); this.off.position.z = 0.52; this.arms[0].add(this.off); } seeThrough(this.r, this.team); }
   attack(w) { if (w === 'hammer' || w === 'blade') this.swing = 1; else this.recoil = 1; }
-  update(dt, t, speed, st) {
+  throwIt() { this.thr = 1; }
+  update(dt, t, speed, st, doing = '', air = 0) {
     const run = Math.min(1, speed / 6), big = 1.14; this.walk += speed * dt * 1.55; const w = this.walk;
     this.legs[0].rotation.x = Math.sin(w) * 0.95 * run; this.legs[1].rotation.x = -Math.sin(w) * 0.95 * run;
     const bob = Math.abs(Math.sin(w)) * 0.16 * run + Math.sin(t * 2.6 + this.team) * 0.02; this.body.position.y = 0.62 + bob; this.body.rotation.z = Math.sin(w) * 0.07 * run; this.body.rotation.x = run * 0.1;
     this.swing = Math.max(0, this.swing - dt * 3.6); this.recoil = Math.max(0, this.recoil - dt * 7); const melee = this.gunId === 'hammer' || this.gunId === 'blade', s = this.swing;
     const R = this.arms[1], L = this.arms[0];
-    if (melee) { const p = s > 0 ? Math.sin((1 - s) * PI * 0.9) : 0; R.rotation.set(-1.0 + p * 1.5 + Math.sin(w) * 0.2 * run, s > 0 ? -1.3 + (1 - s) * 2.9 : 0.1, 0); L.rotation.set(-0.2 - Math.sin(w) * 0.6 * run, 0.3, 0); this.body.rotation.y = s > 0 ? (0.5 - (1 - s)) * -0.9 : 0; }
+    if (melee) { // wind-up, strike, follow-through
+      const k = 1 - s, e = (v) => v * v * (3 - 2 * v), wind = s > 0 ? e(Math.min(1, k / 0.28)) : 0, hit = s > 0 ? e(Math.max(0, Math.min(1, (k - 0.28) / 0.22))) : 0, back = s > 0 ? e(Math.max(0, (k - 0.6) / 0.4)) : 1, rest = -1.0 + Math.sin(w) * 0.2 * run;
+      R.rotation.set(s > 0 ? (rest - wind * 1.1 + hit * 1.9) * (1 - back) + rest * back : rest, s > 0 ? (-0.2 - wind * 1.2 + hit * 2.8) * (1 - back) + 0.1 * back : 0.1, 0); L.rotation.set(-0.2 - Math.sin(w) * 0.6 * run - wind * 0.4, 0.3, 0);
+      this.body.rotation.y = s > 0 ? (wind * 0.6 - hit * 1.2) * (1 - back) : 0; this.body.position.z = s > 0 ? hit * (1 - back) * 0.25 : 0; }
     else { R.rotation.set(-0.05 - this.recoil * 0.35 + Math.sin(w) * 0.1 * run, -0.12, 0); L.rotation.set(this.off ? -0.05 - this.recoil * 0.3 : 0.5 - Math.sin(w) * 0.7 * run, this.off ? 0.12 : 0.1, 0); this.body.rotation.y = 0; this.body.position.z = -this.recoil * 0.06; }
+    if (doing === 'reload' && !melee) { R.rotation.x = 0.55; R.rotation.y = 0.5; L.rotation.set(-0.9 + Math.sin(t * 14) * 0.25, 0.6, 0); }
+    if (this.thr > 0) { this.thr = Math.max(0, this.thr - dt * 3.2); const k = 1 - this.thr; L.rotation.set(k < 0.45 ? -k / 0.45 * 2.7 : -2.7 + (k - 0.45) / 0.55 * 2.4, 0.2, 0); this.body.rotation.y = k < 0.45 ? k * 0.8 : 0.36 - (k - 0.45) * 1.6; }
     if (this.roll > 0) { this.roll = Math.max(0, this.roll - dt * 3.6); this.r.rotation.x = (1 - this.roll) * PI * 2; this.r.position.y = Math.sin((1 - this.roll) * PI) * 1.1; } else { this.r.rotation.x = 0; this.r.position.y = 0; }
     this.pop = Math.max(0, this.pop - dt * 5); const sq = 1 + this.pop * 0.14; this.r.scale.set(big * sq, big * (2 - sq), big * sq);
     if (st & 1) { this.body.rotation.z = Math.sin(t * 9) * 0.14; }
@@ -171,15 +177,16 @@ const LOOT = {
 };
 export function lootMesh(id) { const g = new THREE.Group(); if (id.startsWith('w_')) { const m = gunMesh(id.slice(2)); m.scale.setScalar(1.25); m.position.y = 0.9; g.add(m); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 3.4, 18, 1, true), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })); b.position.y = 1.7; b.userData.beam = 1; g.add(b); } else { const m = part('loot' + id, LOOT[id], toon({ flat: true })); m.scale.setScalar(1.25); g.add(m); } return g; }
 const TRAP = {
-  spikes: (k) => { k.cyl(0.75, 0.8, 0.08, '#6b665f', 0, 0.05, 0, 0, 0, 0, 10); for (let i = 0; i < 8; i++) k.cone(0.09, 0.5, '#cbd5dc', Math.cos(i * 0.785) * 0.48, 0.3, Math.sin(i * 0.785) * 0.48, 0, 0, 0, 4); k.cone(0.1, 0.6, '#cbd5dc', 0, 0.35, 0, 0, 0, 0, 4); },
+  spikes: (k) => { k.cyl(0.42, 0.48, 0.1, '#57524c', 0, 0.06, 0, 0, 0, 0, 14).cyl(0.26, 0.26, 0.06, '#b8432f', 0, 0.13, 0, 0, 0, 0, 14).box(1.9, 0.08, 0.1, '#6b665f', 0, 0.1, 0); for (const x of [-0.92, 0.92]) k.cyl(0.13, 0.13, 0.34, '#8f8a82', x, 0.12, 0, 0, 0, Math.PI / 2, 10).torus(0.12, 0.035, '#c9d4dc', x, 0.12, 0.12, 0, Math.PI / 2); },
+  jaw: (k) => { k.torus(0.74, 0.07, '#a9b5bd', 0, 0, 0, 0, 0, 0, Math.PI, 18); for (let i = 1; i < 8; i++) { const a = i / 8 * Math.PI; k.cone(0.07, 0.24, '#e6edf0', Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0, 0, 0, a + Math.PI / 2, 4); } },
   snare: (k) => k.torus(0.65, 0.09, '#c98a4b', 0, 0.1, 0, PI / 2).cyl(0.3, 0.35, 0.22, '#3b4a52', 0, 0.12, 0).ball(0.18, '#62f0dd', 0, 0.32, 0),
   mine: (k) => k.cyl(0.5, 0.6, 0.22, '#6e7d4f', 0, 0.12, 0, 0, 0, 0, 12).cyl(0.2, 0.2, 0.12, '#d9402f', 0, 0.28, 0),
 };
-export function trapMesh(type, team) { const g = new THREE.Group(); g.add(part('trap' + type, TRAP[type])); const r = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.1, 24).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: TC[team].a, transparent: true, opacity: 0.8 })); r.position.y = 0.05; g.add(r); return g; }
+export function trapMesh(type, team, closed = 0) { const g = new THREE.Group(); g.add(part('trap' + type, TRAP[type])); if (type === 'spikes') { g.userData.jaws = [1, -1].map((s) => { const p = new THREE.Group(); p.position.y = 0.12; p.add(part('trapjaw', TRAP.jaw)); p.userData.s = s; p.rotation.x = s * (closed ? 0.06 : 1.48); g.add(p); return p; }); g.userData.closed = closed; } const r = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.1, 24).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: TC[team].a, transparent: true, opacity: 0.8 })); r.position.y = 0.05; g.add(r); return g; }
 
 const SHOT = {
   smg: ['#ffe9a0', 0.09, 0.9], nailgun: ['#e6edf0', 0.07, 0.7], syringe: ['#ff8fa0', 0.12, 0.7], arcwand: ['#8ff0ff', 0.34, 0], rocket: ['#e8584a', 0.2, 1.1], mini: ['#ffb347', 0.17, 0.6], small: ['#ffd76a', 0.15, 0.7], mage: ['#b6f25a', 0.5, 0], volt: ['#7fe3ff', 0.36, 0], mid: ['#fff1c9', 0.42, 0], main: ['#ffd76a', 0.5, 0], sentry: ['#62f0dd', 0.12, 0.7], dragon: ['#b98cff', 0.65, 0], wisp: ['#9ffcf0', 0.28, 0],
-  lob_smoke: ['#c9ccd1', 0.26, 0], lob_fire: ['#ff8a2b', 0.26, 0], lob_flash: ['#fffbe0', 0.22, 0],
+  lob_smoke: ['#c9ccd1', 0.26, 0], lob_fire: ['#ff8a2b', 0.26, 0], lob_flash: ['#fffbe0', 0.22, 0], lob_snare: ['#4fb4ff', 0.24, 0], lob_spikes: ['#a9b5bd', 0.24, 0], lob_mine: ['#8a9b62', 0.26, 0],
 };
 const shotG = new Map();
 export function shotMesh(look) {

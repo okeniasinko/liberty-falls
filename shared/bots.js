@@ -1,5 +1,5 @@
 // Bot players. They read only what their faction can see and press the same buttons a human does.
-import { WEAPONS, GADGET_IDS, upgradePrice } from './config.js';
+import { WEAPONS, GADGET_IDS } from './config.js';
 import { SPAWN, dist } from './map.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -32,17 +32,20 @@ function plan(game, team) {
   return (tm.plan = p);
 }
 
+const BUILD = { tank: ['vest', 'rations', 'boots', 'tier', 'battery', 'drill', 'tier'], attacker: ['trigger', 'blade', 'boots', 'tier', 'fangs', 'vest', 'tier'], power: ['battery', 'blade', 'boots', 'tier', 'rations', 'trigger', 'tier'], medic: ['boots', 'rations', 'battery', 'tier', 'vest', 'fangs', 'tier'], support: ['boots', 'drill', 'vest', 'tier', 'rations', 'battery', 'tier'] };
 function think(game, h) {
   const A = h.ai, I = h.input, t = game.t; I.use = false; I.atk = false; I.auto = false;
-  const want = (h.role === 'tank' ? ['armor', 'health', 'damage', 'speed'] : ['damage', 'health', 'armor', 'speed']).sort((a, b) => h.up[a] - h.up[b])[0];
-  if (h.up[want] < 4 && h.tokens >= upgradePrice(h.up[want])) h.acts.push({ k: 'buy', v: want });
+  if (t > (A.shop || 0) && game.atBench(h)) { // at the workbench: buy the next item on the role's list if the parts are there
+    A.shop = t + 1; const list = BUILD[h.role], next = list.find((i) => i === 'tier' ? h.tier < 2 : !h.items.includes(i));
+    if (next && (next !== 'tier' || h.items.length >= 2)) h.acts.push({ k: 'buy', v: next });
+  }
   if (h.dead) { A.goal = null; A.flee = false; return; }
   const frac = h.hp / h.maxHp, P = plan(game, h.team), home = SPAWN[h.team];
   const near = (R) => game.heroes.filter((u) => !u.dead && dist(u, h) < R);
   const foes = near(19).filter((u) => u.team !== h.team && game.sees(h.team, u)).sort((a, b) => dist(a, h) - dist(b, h)), mates = near(17).filter((u) => u.team === h.team);
   const w = WEAPONS[h.weapons[h.cur].id], gun = h.weapons[1];
   if (h.weapons[h.cur].dur < 35 && game.carried(h) > 3) h.acts.push({ k: 'fix' });
-  if (gun && h.cur === 0 && gun.dur > 5) { const c = WEAPONS[gun.id].cost; if (!c || h.res[c[0]] >= 2) h.acts.push({ k: 'swap' }); }
+  if (gun && h.cur === 0 && gun.dur > 5) { if (gun.clip > 0 || gun.spare > 0 || h.res[WEAPONS[gun.id].refill] >= 1) h.acts.push({ k: 'swap' }); }
   const tower = game.structs.find((s) => !s.dead && s.team !== h.team && s.def.dmg && dist(s, h) < s.def.range + 1.5);
   const thralls = game.mobs.filter((m) => m.leader === h.id).length;
   const ability = (k, at, v) => { I.ax = at.x; I.az = at.z; h.acts.push({ k, v }); };
@@ -153,7 +156,7 @@ function chooseJob(game, h) {
   const full = game.carried(h) > h.def.carry * 0.85;
   for (const p of game.pickups) {
     if ((full && p.type === 'res') || (p.type === 'weapon' && h.weapons[1])) continue;
-    add(p.type === 'weapon' ? 42 : p.type === 'token' ? 26 : 14 + p.n * 2 + (h.role === 'support' ? 10 : 0), { x: () => p.x, z: () => p.z, done: () => !game.pickups.includes(p) });
+    add(p.type === 'weapon' ? 42 : 14 + p.n * 2 + (h.role === 'support' ? 10 : 0), { x: () => p.x, z: () => p.z, done: () => !game.pickups.includes(p) });
   }
   for (const c of game.camps) if (c.mob && c.type !== 'dragon' && c.type !== 'titan' && (h.lv >= 2 || h.role === 'tank')) {
     const m = c.mob; add(h.role === 'medic' ? 30 : 44, { mob: m, x: () => m.x, z: () => m.z, done: () => m.dead });

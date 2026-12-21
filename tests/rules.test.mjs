@@ -69,3 +69,37 @@ test('a fallen tower can be rebuilt with supplies while its base stands', () => 
 test('destroying the main base wins the match', () => {
   const { g } = arena(), a = hero(g, 0, 'tank'); const b = g.base(1, 'main'); for (const t of b.towers) g.hurt(t, 1e9, a); g.hurt(b.core, 1e9, a); assert.equal(g.over?.winner, 0);
 });
+
+test('guns empty their magazine, reload, and found weapons refill from carried parts', () => {
+  const { g, x, z } = arena(), h = hero(g, 0, 'attacker'); put(h, x, z); h.input.atk = true;
+  const mag = h.weapons[0].clip; run(g, 30); assert.ok(h.weapons[0].clip < mag || h.reloadAt, 'the SMG used rounds');
+  h.input.atk = false; h.weapons[0].clip = 0; h.acts.push({ k: 'reload' }); run(g, 0.1); assert.ok(h.reloadAt > 0); run(g, 2); assert.equal(h.weapons[0].clip, mag, 'reloaded');
+  h.weapons[1] = { id: 'rocket', dur: 100, clip: 0, spare: 0 }; h.cur = 1; h.res.ammo = 0;
+  h.acts.push({ k: 'reload' }); run(g, 0.1); assert.equal(h.cur, 0, 'an empty rocket launcher with no ammo hands back your own gun');
+  h.cur = 1; h.res.ammo = 1; h.acts.push({ k: 'reload' }); run(g, 3); assert.equal(h.weapons[1].clip, 3); assert.equal(h.res.ammo, 0);
+});
+
+test('items are bought at the workbench with parts, and change stats', () => {
+  const { g, x, z } = arena(), h = hero(g, 0, 'tank'); put(h, x, z); Object.assign(h.res, { scrap: 6, wires: 4, metal: 6 });
+  h.acts.push({ k: 'buy', v: 'boots' }); run(g, 0.1); assert.deepEqual(h.items, [], 'not away from base');
+  const m = g.base(0, 'main'); put(h, m.x + 9, m.z); const s0 = g.speed(h);
+  h.acts.push({ k: 'buy', v: 'boots' }); run(g, 0.1); assert.deepEqual(h.items, ['boots']); assert.ok(g.speed(h) > s0 * 1.1);
+  assert.equal(h.res.scrap, 3); h.acts.push({ k: 'buy', v: 'tier' }); run(g, 0.1); assert.equal(h.tier, 1);
+});
+
+test('the main base heals its side, more when trucks keep arriving', () => {
+  const g = new Game(), b = g.base(1, 'main'), r0 = g.healRate(1);
+  for (const x of g.bases) if (x.team === 1) x.flow = 0; assert.ok(g.healRate(1) < r0);
+  g.base(1, 'oil').alive = false; for (const x of g.bases) if (x.team === 1 && x.type === 'farm') x.flow = 40; assert.ok(g.healRate(1) > g.healRate(1) - 1 && g.healRate(1) < r0 + 0.1);
+  const h = hero(g, 1, 'medic'); put(h, b.x + 8, b.z); h.hp = 100; run(g, 1); assert.ok(h.hp > 100 + h.maxHp * 0.02);
+});
+
+test('a fallen survivor drops parts, and mines and shock grenades throw people', () => {
+  const { g, x, z } = arena(), a = hero(g, 0, 'attacker'), v = hero(g, 1, 'tank'); put(a, x, z); put(v, x + 2, z);
+  const n0 = g.pickups.length; g.hurt(v, 1e6, a); assert.ok(g.pickups.length >= n0 + 3, 'parts on the ground');
+  const { g: g2, x: x2, z: z2 } = arena(), o = hero(g2, 0, 'support'), e = hero(g2, 1, 'medic'); put(o, x2, z2); put(e, x2 + 12, z2);
+  o.gadgets.mine = 1; o.input.ax = o.x; o.input.az = o.z; o.acts.push({ k: 'gadget', v: 'mine' }); run(g2, 1.2); put(e, o.x + 0.3, o.z);
+  const before = [e.x, e.z]; run(g2, 0.2); assert.ok(e.toss, 'flung'); run(g2, 1); assert.ok(Math.hypot(e.x - before[0], e.z - before[1]) > 2, 'landed somewhere else');
+  e.hp = e.maxHp; put(e, x2 + 6, z2); o.gadgets.snare = 1; o.input.ax = x2 + 5; o.input.az = z2; o.acts.push({ k: 'gadget', v: 'snare' }); run(g2, 1.2);
+  assert.ok(Math.hypot(e.x - (x2 + 5), e.z - z2) > 2.5, 'pushed away from the blast'); assert.ok(e.stunUntil > g2.t);
+});

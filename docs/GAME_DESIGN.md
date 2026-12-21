@@ -23,7 +23,12 @@ Two factions, Rustborn (top right) and Tidewatch (bottom left), five roles each.
 | Mid towers match energy and oil | One cannon at energy strength plus a second gun at oil strength |
 | City prosperity | Supplies beyond penalties raise the city to level 4; each level gives 4% health and damage |
 | Supply chain | Trucks drive from bases to the Main Base and can be destroyed for loot |
-| Tokens | Earned from fights and found on the map, spent on four personal upgrades |
+| Items like Mobile Legends | A workbench at the Main Base sells 8 items (6 slots) and two weapon tiers, paid in parts. Recipes are shown like a crafting table |
+| Heal near the main tower, less as supplies drop | Within 16 m of your Main Base you heal 2.5% to 14.5% of your health a second. Each base's trucks feed the rate, and it fades by half every 90 s, so lost bases mean weaker healing |
+| Levelling makes you stronger | Each level adds the role's health and attack per level (for example +150 health, +8 attack for the Attacker) |
+| Kills drop supplies | A downed survivor drops 3 or more piles of parts, marked with a gold beam |
+| Weapons with ammunition | Guns have magazines and reload. Found guns carry spare rounds; when those run out each reload uses 1 ammo or energy you carry |
+| Throwables | Smoke hides, firebombs burn, flashbangs blind (whole screen) and stun, the bear trap holds, the shock grenade blasts people apart and stuns, the scrap mine flings people 5 to 9 m |
 
 ## Not in yet
 

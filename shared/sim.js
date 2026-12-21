@@ -1,6 +1,6 @@
 // Server-side match simulation. No rendering, no network: it can run headless for balance tests.
 import {
-  ROLES, ROLE_IDS, WEAPONS, FOUND_WEAPONS, GADGETS, GADGET_IDS, GADGET_MAX, UPGRADES, upgradePrice, STRUCT,
+  ROLES, ROLE_IDS, WEAPONS, FOUND_WEAPONS, GADGETS, GADGET_IDS, GADGET_MAX, ITEMS, ITEM_SLOTS, TIER_COST, TIER_DMG, BASE_HEAL, STRUCT,
   BASE_BONUS, BASE_UP_COST, RULES, MOBS, RES, MAX_LEVEL, xpNeed,
 } from './config.js';
 import { BASES, SPAWN, CAMPS, DRAGON, TITAN, SWARM, DEPOTS, WEAPON_SPOTS, Nav, dist, resolve, brushAt, wallDist } from './map.js';
@@ -12,6 +12,9 @@ const pick = (a) => a[(Math.random() * a.length) | 0];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sumRes = (r) => RES.reduce((s, k) => s + r[k], 0);
 const noRes = () => ({ energy: 0, scrap: 0, metal: 0, wires: 0, ammo: 0 });
+// A weapon in hand: wear, rounds in the magazine, and spare rounds (null = endless).
+const arm = (id, dur = 100) => { const w = WEAPONS[id]; return { id, dur, clip: w.mag || 0, spare: w.mag && w.spare !== undefined ? w.spare : null }; };
+const BOSS = (u) => u.type === 'dragon' || u.type === 'titan';
 export const BOT_NAMES = [['Rusty', 'Bolt', 'Cinder', 'Pike', 'Ash'], ['Brine', 'Harbor', 'Squall', 'Reef', 'Cobalt']];
 
 export class Game {
@@ -21,7 +24,7 @@ export class Game {
     this.nav = new Nav();
     this.teams = [0, 1].map(() => ({ supplies: 0, lost: 0, bought: 0, city: 1, kills: 0, vision: new Set() }));
     this.bases = BASES.map((b, i) => {
-      const base = { i, type: b.type, team: b.team, x: b.x, z: b.z, level: 1, invested: 0, alive: true, towers: [], nextCart: 25 + (i % 5) * 8 };
+      const base = { i, type: b.type, team: b.team, x: b.x, z: b.z, level: 1, invested: 0, alive: true, towers: [], nextCart: 25 + (i % 5) * 8, flow: b.type === 'main' || b.type === 'mid' ? 0 : BASE_HEAL.start / 4 };
       base.core = this.addStruct(b.type, b.team, b.x, b.z, base);
       base.towers = b.towers.map(([t, x, z]) => this.addStruct(t, b.team, x, z, base));
       return base;
@@ -33,7 +36,6 @@ export class Game {
     this.nextSwarm = 12; this.nextRes = 0; this.nextWeapon = 15; this.nextVision = 0;
     this.refreshNav();
     for (let i = 0; i < 46; i++) this.spawnResource();
-    for (let i = 0; i < 5; i++) this.spawnToken();
   }
 
   // ---------- creation ----------
@@ -50,8 +52,8 @@ export class Game {
       input: { mx: 0, mz: 0, aim: 0, ax: 0, az: 0, atk: false, use: false, auto: false }, acts: [],
       atkCd: 0, dodgeCd: 0, ultCd: 12, dodgeMax: d.dodge.cd, ultMax: d.ult.cd, dash: null, safeUntil: 0, stormUntil: 0, nextStorm: 0, crits: 0,
       stunUntil: 0, slowUntil: 0, slow: 0, hasteUntil: 0, revealUntil: 0, cover: -1, recall: 0, lastHurt: -99, lastFight: -99, lastAtk: -9, buffs: {},
-      res: noRes(), tokens: 0, up: { damage: 0, armor: 0, health: 0, speed: 0 }, gadgets: Object.fromEntries(GADGET_IDS.map((g) => [g, 0])),
-      weapons: [{ id: d.weapon, dur: 100 }, null], cur: 0, useCd: 0, target: 0, hurtBy: new Map(),
+      res: noRes(), items: [], tier: 0, doing: null, reloadAt: 0, reloadT: 0, toss: null, gadgets: Object.fromEntries(GADGET_IDS.map((g) => [g, 0])),
+      weapons: [arm(d.weapon), null], cur: 0, useCd: 0, target: 0, hurtBy: new Map(),
       k: 0, d: 0, a: 0, stats: { dmg: 0, heal: 0, build: 0, delivered: 0 }, prompt: null, ai: {},
     };
     this.place(h); return h;
@@ -77,7 +79,6 @@ export class Game {
     const p = this.openSpot(), res = pick(RES), n = 2 + ((Math.random() * 3) | 0);
     this.addPickup({ type: 'res', res, n, x: p.x, z: p.z }); this.addPickup({ type: 'res', res, n, x: -p.x, z: -p.z });
   }
-  spawnToken() { const p = this.openSpot(); this.addPickup({ type: 'token', n: 1, x: p.x, z: p.z }); this.addPickup({ type: 'token', n: 1, x: -p.x, z: -p.z }); }
 
   // ---------- helpers ----------
   emit(e) { this.events.push(e); }
@@ -89,21 +90,25 @@ export class Game {
   base(team, type) { return this.bases.find((b) => b.team === team && b.type === type); }
   bonus(team, type) { const b = this.base(team, type); return b && b.alive ? BASE_BONUS[type].per * b.level : 0; }
   has(h, b) { return (h.buffs[b] || 0) > this.t; }
-  cdMul(h) { return Math.max(0.42, (1 - RULES.cooldownPerLevel * (h.lv - 1)) * (1 - this.bonus(h.team, 'power')) * (this.has(h, 'wire') ? 0.8 : 1)); }
+  stat(h, k) { let s = 0; for (const i of h.items) s += ITEMS[i][k] || 0; return s; }
+  healRate(team) { const f = this.bases.reduce((s, b) => s + (b.team === team && b.alive ? b.flow : 0), 0); return BASE_HEAL.min + Math.min(BASE_HEAL.max, f * BASE_HEAL.per); }
+  atBench(h) { const m = this.base(h.team, 'main'); return h.dead || (m.alive && dist(h, m) < BASE_HEAL.r); }
+  loot(h, n) { for (let i = 0; i < n; i++) this.gain(h, pick(RES), 1); }
+  cdMul(h) { return Math.max(0.42, (1 - RULES.cooldownPerLevel * (h.lv - 1)) * (1 - this.stat(h, 'cd')) * (1 - this.bonus(h.team, 'power')) * (this.has(h, 'wire') ? 0.8 : 1)); }
   atk(h) { return h.def.atk + h.def.atkLv * (h.lv - 1); }
   dmgMul(h) {
-    return 1 + h.up.damage * UPGRADES.damage.per + this.bonus(h.team, 'weapons') + (this.has(h, 'fury') ? 0.18 : 0)
+    return 1 + this.stat(h, 'dmg') + h.tier * TIER_DMG + this.bonus(h.team, 'weapons') + (this.has(h, 'fury') ? 0.18 : 0)
       + (this.teams[h.team].city - 1) * 0.04 + (this.has(h, 'mystic') ? RULES.dragonBonus : 0);
   }
   speed(h) {
-    let s = h.def.speed * (1 + h.up.speed * UPGRADES.speed.per + this.bonus(h.team, 'oil'));
+    let s = h.def.speed * (1 + this.stat(h, 'speed') + this.bonus(h.team, 'oil'));
     if (h.slowUntil > this.t) s *= 1 - h.slow;
     if (h.hasteUntil > this.t) s *= 1.3;
     if (h.stormUntil > this.t) s *= 0.55;
     return s;
   }
   recalcHp(h) {
-    const max = (h.def.hp + h.def.hpLv * (h.lv - 1)) * (1 + h.up.health * UPGRADES.health.per + (this.teams[h.team].city - 1) * 0.04);
+    const max = (h.def.hp + h.def.hpLv * (h.lv - 1)) * (1 + this.stat(h, 'hp') + (this.teams[h.team].city - 1) * 0.04);
     if (!h.dead) h.hp = Math.min(max, h.hp + Math.max(0, max - h.maxHp));
     h.maxHp = max;
   }
@@ -141,11 +146,12 @@ export class Game {
     const owner = src && (src.kind === 'hero' ? src : src.leader ? this.hero(src.leader) : src.owner);
     if (u.kind === 'hero') {
       if (u.safeUntil > this.t) { this.emit({ e: 'miss', id: u.id, x: u.x, z: u.z }); return 0; }
-      amount *= 1 - Math.min(0.7, u.def.armor + u.up.armor * UPGRADES.armor.per + (this.has(u, 'shell') ? 0.18 : 0));
+      amount *= 1 - Math.min(0.7, u.def.armor + this.stat(u, 'armor') + (this.has(u, 'shell') ? 0.18 : 0));
       u.recall = 0;
     } else if (u.kind === 'struct') {
       if (o.siege) amount *= o.siege;
       if (owner && this.has(owner, 'siege')) amount *= 1.6;
+      if (owner && owner.items) amount *= 1 + this.stat(owner, 'siege');
       if (u.type === 'main') amount *= 1 - RULES.mainShieldPer * this.standing(u.team);
       else if (u.base && u === u.base.core && u.base.towers.some((t) => !t.dead)) amount *= 0.3;
       if (this.t > RULES.collapseAt) amount *= 1 + (this.t - RULES.collapseAt) / 60 * 0.35;
@@ -161,6 +167,7 @@ export class Game {
     }
     if (amount <= 0) return 0;
     u.hp -= amount;
+    if (owner && owner.items && u.kind !== 'struct' && !owner.dead) { const l = this.stat(owner, 'leech'); if (l) owner.hp = Math.min(owner.maxHp, owner.hp + amount * l); }
     this.emit({ e: 'hit', id: u.id, x: u.x, z: u.z, n: Math.round(amount), by: owner ? owner.id : 0, c: o.crit ? 1 : 0, q: o.quiet ? 1 : 0 });
     if (u.hp <= 0) this.kill(u, src, owner);
     return amount;
@@ -186,7 +193,7 @@ export class Game {
     else if (u.kind === 'cart') {
       this.emit({ e: 'boom', x: u.x, z: u.z, r: 2 });
       for (let i = 0; i < 4; i++) this.addPickup({ type: 'res', res: pick(RES), n: 3, x: u.x + rnd(-2, 2), z: u.z + rnd(-2, 2) });
-      if (killer) { this.giveXp(killer, 60); killer.tokens++; }
+      if (killer) { this.giveXp(killer, 60); this.loot(killer, 3); }
       this.say('Supply truck destroyed', u.team, 'bad');
     }
   }
@@ -202,11 +209,14 @@ export class Game {
     const assists = [];
     for (const [id, t] of u.hurtBy) {
       const h = this.hero(id);
-      if (h && h !== killer && h.team !== u.team && this.t - t < RULES.assistTime) { h.a++; h.tokens++; this.giveXp(h, 70 + u.lv * 8); assists.push(h.id); }
+      if (h && h !== killer && h.team !== u.team && this.t - t < RULES.assistTime) { h.a++; this.giveXp(h, 70 + u.lv * 8); assists.push(h.id); }
     }
     u.hurtBy.clear();
     if (team < 2 && team !== u.team) this.teams[team].kills++;
-    if (killer) { killer.k++; killer.tokens += 2; this.giveXp(killer, 140 + u.lv * 14); }
+    if (killer) { killer.k++; this.giveXp(killer, 140 + u.lv * 14); }
+    const bounty = 3 + Math.floor(u.lv / 3); // a fallen survivor always spills a few parts for whoever is there
+    for (let i = 0; i < bounty; i++) { const a = i / bounty * TAU; this.addPickup({ type: 'res', res: pick(RES), n: 2, bounty: 1, x: u.x + Math.cos(a) * 1.4, z: u.z + Math.sin(a) * 1.4 }); }
+    this.emit({ e: 'drop', all: 1, x: u.x, z: u.z, n: bounty * 2 });
     this.emit({ e: 'kill', all: 1, v: u.id, k: killer ? killer.id : 0, kt: team, a: assists, x: u.x, z: u.z });
   }
   killMob(m, killer, team) {
@@ -222,13 +232,13 @@ export class Game {
     }
     this.emit({ e: 'die', x: m.x, z: m.z, type: m.type, r: m.r });
     if (d.buff && killer) {
-      this.buff(killer, d.buff, RULES.campBuffTime); killer.tokens++;
+      this.buff(killer, d.buff, RULES.campBuffTime);
       for (let i = 0; i < 4; i++) this.addPickup({ type: 'res', res: pick(['scrap', 'metal', 'wires']), n: 3, x: m.x + rnd(-2, 2), z: m.z + rnd(-2, 2) });
       this.emit({ e: 'buff', id: killer.id, b: d.buff, x: m.x, z: m.z });
     }
     if ((m.type === 'dragon' || m.type === 'titan') && team < 2) {
       const dragon = m.type === 'dragon';
-      for (const h of this.heroes) if (h.team === team) { this.buff(h, dragon ? 'mystic' : 'siege', dragon ? RULES.dragonTime : RULES.titanTime); h.tokens += 2; }
+      for (const h of this.heroes) if (h.team === team) { this.buff(h, dragon ? 'mystic' : 'siege', dragon ? RULES.dragonTime : RULES.titanTime); this.loot(h, 4); }
       if (!dragon) { this.addSupplies(team, 30); for (let i = 0; i < 9; i++) this.addPickup({ type: 'res', res: pick(RES), n: 4, x: m.x + rnd(-5, 5), z: m.z + rnd(-5, 5) }); }
       this.emit({ e: 'boss', all: 1, type: m.type, team });
     }
@@ -237,7 +247,7 @@ export class Game {
     this.emit({ e: 'fall', all: 1, x: s.x, z: s.z, r: s.r * 2, id: s.id });
     if (s.type === 'sentry') return;
     const isCore = s === s.base.core;
-    if (team < 2) { this.shareXp(team, s.x, s.z, isCore ? 260 : s.r > 1.6 ? 160 : 70); if (killer) killer.tokens += isCore ? 3 : 1; }
+    if (team < 2) { this.shareXp(team, s.x, s.z, isCore ? 260 : s.r > 1.6 ? 160 : 70); if (killer) this.loot(killer, isCore ? 6 : 2); }
     if (isCore) {
       const b = s.base, tm = this.teams[s.team]; b.alive = false;
       for (const t of b.towers) if (!t.dead) { t.dead = true; t.hp = 0; this.emit({ e: 'fall', all: 1, x: t.x, z: t.z, r: 3, id: t.id }); }
@@ -280,17 +290,17 @@ export class Game {
       const d = Math.hypot(s.x - h.x, s.z - h.z) - s.r;
       if (s.dead) { if (d < 3.2 && d - 2 < bd) { best = s; bd = d - 2; } } else if (s.type !== 'main' && s.hp < s.maxHp - 20 && d < 4 && d < bd) { best = s; bd = d; }
     }
-    if (best) return { k: best.dead ? 'rebuild' : 'repair', text: `${best.dead ? 'Rebuild' : 'Repair'} ${best.def.name}`, s: best, need };
+    if (best) return { k: best.dead ? 'rebuild' : 'repair', text: best.dead ? `Rebuild ${best.def.name} (${best.rebuilt}/8)` : `Repair ${best.def.name}`, s: best, need, info: best.dead ? 'Each part you put in is one of eight. It comes back at 45% health.' : 'Each part restores 150 health.' };
     for (const b of this.bases) {
       if (b.team !== h.team || !b.alive) continue;
       const d = dist(b, h);
-      if (b.type === 'main' && d < 14 && total > 0) return { k: 'deliver', text: `Deliver supplies (${total})`, b };
-      if (b.type !== 'main' && b.type !== 'mid' && d < 8.5 && b.level < 3) return { k: 'invest', text: `Upgrade ${STRUCT[b.type].name} to level ${b.level + 1} (${b.invested}/${BASE_UP_COST[b.level]})`, b, need };
+      if (b.type === 'main' && d < 14 && total > 0) return { k: 'deliver', text: `Deliver supplies (${total})`, b, info: 'Delivered parts repair the Main Base, clear respawn penalties, then grow your city. Keep some to buy items at the workbench.' };
+      if (b.type !== 'main' && b.type !== 'mid' && d < 8.5 && b.level < 3) { const B = BASE_BONUS[b.type], p = (n) => Math.round(B.per * n * 1000) / 10; return { k: 'invest', text: `Upgrade ${STRUCT[b.type].name} to level ${b.level + 1} (${b.invested}/${BASE_UP_COST[b.level]})`, b, need, info: `Its towers: +15% damage, +22% health, 35% repaired. Your faction's ${B.text}: +${p(b.level)}% → +${p(b.level + 1)}%. Trucks carry 3 more supplies.` }; }
     }
     return null;
   }
   doUse(h, c) {
-    h.useCd = h.role === 'support' ? 0.1 : 0.2;
+    h.useCd = h.role === 'support' ? 0.1 : 0.2; h.doing = { k: c.k, until: this.t + 0.5 };
     if (c.k === 'swap') { this.takeWeapon(h, c.gun); h.useCd = 0.8; return; }
     if (c.k === 'deliver') {
       let n = 0; while (n < 2 && this.spendAny(h)) n++;
@@ -309,32 +319,52 @@ export class Game {
     if (++b.invested >= BASE_UP_COST[b.level]) {
       b.invested = 0; b.level++;
       for (const s of [b.core, ...b.towers]) { s.maxHp *= 1.22; if (!s.dead) s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.35); }
-      this.giveXp(h, 60); h.tokens++;
+      this.giveXp(h, 60);
       this.emit({ e: 'upg', all: 1, team: b.team, name: STRUCT[b.type].name, level: b.level, x: b.x, z: b.z });
     }
   }
   takeWeapon(h, p) {
-    if (h.weapons[1]) this.addPickup({ type: 'weapon', w: h.weapons[1].id, dur: h.weapons[1].dur, x: h.x, z: h.z });
-    h.weapons[1] = { id: p.w, dur: p.dur ?? 100 }; h.cur = 1;
+    const o = h.weapons[1]; if (o) this.addPickup({ type: 'weapon', w: o.id, dur: o.dur, clip: o.clip, spare: o.spare, x: h.x, z: h.z });
+    h.weapons[1] = arm(p.w, p.dur ?? 100); if (p.clip !== undefined) Object.assign(h.weapons[1], { clip: p.clip, spare: p.spare }); h.cur = 1; h.reloadAt = 0;
     this.pickups.splice(this.pickups.indexOf(p), 1);
     this.emit({ e: 'gun', id: h.id, w: p.w, x: h.x, z: h.z });
   }
 
   // ---------- hero actions ----------
   act(h, a) {
-    if (a.k === 'buy') return this.buy(h, a.v);
+    if (a.k === 'buy') return this.buy(h, String(a.v));
     if (h.dead || h.stunUntil > this.t) return;
-    if (a.k === 'swap') { if (h.weapons[1]) { h.cur = 1 - h.cur; h.atkCd = Math.max(h.atkCd, 0.2); } }
+    if (a.k === 'swap') { if (h.weapons[1]) { h.cur = 1 - h.cur; h.atkCd = Math.max(h.atkCd, 0.25); h.reloadAt = 0; } }
+    else if (a.k === 'reload') this.reload(h);
     else if (a.k === 'fix') this.fixWeapon(h);
     else if (a.k === 'recall') { if (!h.recall) { h.recall = this.t + 5; this.emit({ e: 'recall', id: h.id, x: h.x, z: h.z }); } }
     else if (a.k === 'gadget' && Object.hasOwn(GADGETS, a.v)) this.gadget(h, a.v);
     else if (a.k === 'dodge') this.dodge(h);
     else if (a.k === 'ult') this.ult(h);
   }
-  buy(h, u) {
-    if (!Object.hasOwn(UPGRADES, u) || h.up[u] >= 4) return;
-    const p = upgradePrice(h.up[u]); if (h.tokens < p) return;
-    h.tokens -= p; h.up[u]++; this.recalcHp(h); this.emit({ e: 'bought', id: h.id, x: h.x, z: h.z });
+  // Workbench at the Main Base: items and weapon tiers, paid for in carried parts.
+  buy(h, id) {
+    const tier = id === 'tier'; if (!tier && !Object.hasOwn(ITEMS, id)) return;
+    if (!this.atBench(h)) return this.deny(h, 'Buy at the workbench beside your Main Base');
+    if (tier ? h.tier >= TIER_COST.length : h.items.includes(id)) return;
+    if (!tier && h.items.length >= ITEM_SLOTS) return this.deny(h, 'All six item slots are full');
+    const cost = tier ? TIER_COST[h.tier] : ITEMS[id].cost;
+    for (const r in cost) if (h.res[r] < cost[r]) return this.deny(h, `Needs ${Object.entries(cost).map(([k, v]) => `${v} ${k}`).join(' + ')}`);
+    for (const r in cost) h.res[r] -= cost[r];
+    if (tier) { h.tier++; for (const w of h.weapons) if (w) w.dur = 100; } else h.items.push(id);
+    this.recalcHp(h); this.emit({ e: 'bought', id: h.id, item: id, x: h.x, z: h.z });
+  }
+  reload(h) {
+    const slot = h.weapons[h.cur], w = WEAPONS[slot.id]; if (!w.mag || h.reloadAt || slot.clip >= w.mag) return;
+    if (slot.spare !== null && slot.spare <= 0) {
+      if (h.res[w.refill] >= 1) { h.res[w.refill]--; slot.spare += w.mag; this.emit({ e: 'refill', to: h.id, res: w.refill }); }
+      else { this.deny(h, `${w.name} is out of rounds. Carry 1 ${w.refill} to load another magazine.`); if (h.cur === 1 && slot.clip <= 0) { h.cur = 0; } return; }
+    }
+    h.reloadT = w.reload / (1 + this.stat(h, 'rate')); h.reloadAt = this.t + h.reloadT; this.emit({ e: 'reload', id: h.id, x: h.x, z: h.z });
+  }
+  endReload(h) {
+    const slot = h.weapons[h.cur], w = WEAPONS[slot.id]; h.reloadAt = 0; if (!w.mag) return;
+    const take = slot.spare === null ? w.mag - slot.clip : Math.min(w.mag - slot.clip, slot.spare); slot.clip += take; if (slot.spare !== null) slot.spare -= take;
   }
   deny(h, text) { this.emit({ e: 'deny', to: h.id, text }); }
   fixWeapon(h) {
@@ -351,7 +381,7 @@ export class Game {
       for (const r in d.cost) h.res[r] -= d.cost[r];
       h.gadgets[g] = Math.min(GADGET_MAX, 2); this.emit({ e: 'craft', id: h.id, g, x: h.x, z: h.z }); return;
     }
-    h.gadgets[g]--; h.recall = 0;
+    h.gadgets[g]--; h.recall = 0; h.doing = { k: 'throw', until: this.t + 0.5 }; this.emit({ e: 'throw', id: h.id, g, x: h.x, z: h.z });
     const dx = h.input.ax - h.x, dz = h.input.az - h.z, L = Math.hypot(dx, dz) || 1, k = Math.min(L, d.throw) / L;
     const x = h.x + dx * k, z = h.z + dz * k;
     if (d.throw < 5) {
@@ -365,8 +395,16 @@ export class Game {
     if (p.g === 'smoke') this.zones.push({ ...z, type: 'smoke', r: 6, until: this.t + 9, tick: 99, next: 1e9 });
     if (p.g === 'fire') this.zones.push({ ...z, type: 'fire', r: 4.2, until: this.t + 6, tick: 0.5, next: this.t });
     if (p.g === 'flash') {
-      this.emit({ e: 'flash', x: p.tx, z: p.tz, r: 6 });
-      for (const u of this.foes(p.src, p.tx, p.tz, 6)) if (u.type !== 'dragon' && u.type !== 'titan') this.stun(u, 1.4);
+      this.emit({ e: 'flash', all: 1, x: p.tx, z: p.tz, r: 6, team: p.team });
+      for (const u of this.foes(p.src, p.tx, p.tz, 6)) if (!BOSS(u)) this.stun(u, 1.4);
+    }
+    if (p.g === 'snare') { // shock grenade: throws everyone nearby outwards and stuns them
+      this.emit({ e: 'shock', x: p.tx, z: p.tz, r: 6 }); const A = this.atk(p.src);
+      for (const u of [...this.foes(p.src, p.tx, p.tz, 6)]) {
+        if (u.kind === 'struct' || BOSS(u)) continue; this.hurt(u, 60 + A * 0.5, p.src);
+        const d = Math.hypot(u.x - p.tx, u.z - p.tz), a = d > 0.2 ? Math.atan2(u.z - p.tz, u.x - p.tx) : rnd(0, TAU), push = 7 - Math.min(6, d) * 0.6;
+        this.toss(u, u.x + Math.cos(a) * push, u.z + Math.sin(a) * push, 0.45, 1.3); this.stun(u, 1.2 + 0.45);
+      }
     }
   }
   dodge(h) {
@@ -417,13 +455,12 @@ export class Game {
     return best;
   }
   attack(h) {
+    if (h.reloadAt) return;
     let slot = h.weapons[h.cur], w = WEAPONS[slot.id];
-    if (h.cur === 1 && (slot.dur <= 0 || (w.cost && h.res[w.cost[0]] < w.cost[1]))) {
-      this.deny(h, slot.dur <= 0 ? `${w.name} is broken. Press V to repair it.` : `${w.name} needs ${w.cost[0]}`);
-      h.cur = 0; slot = h.weapons[0]; w = WEAPONS[slot.id];
-    }
-    if (w.cost) h.res[w.cost[0]] = Math.max(0, h.res[w.cost[0]] - w.cost[1]);
-    h.atkCd = 1 / w.rate; h.recall = 0;
+    if (h.cur === 1 && slot.dur <= 0) { this.deny(h, `${w.name} is broken. Press V to repair it.`); h.cur = 0; slot = h.weapons[0]; w = WEAPONS[slot.id]; }
+    if (w.mag && slot.clip <= 0) return this.reload(h);
+    if (w.mag) slot.clip--;
+    h.atkCd = 1 / (w.rate * (1 + this.stat(h, 'rate'))); h.recall = 0;
     const sig = WEAPONS[h.def.weapon], worn = slot.dur <= 0 ? 0.55 : 1;
     let dmg = this.atk(h) * this.dmgMul(h) * worn * (w.sig ? 1 : sig.rate * w.mul / w.rate), crit = false;
     if (h.crits > 0) { h.crits--; dmg *= 1.5; crit = true; }
@@ -444,7 +481,15 @@ export class Game {
         if (f > 0 && s < u.r + 0.35) this.hurt(u, dmg, h, o);
       }
     } else this.shoot(h, t, a, { dmg, speed: w.speed, range: w.range, aoe: w.aoe, look: slot.id, o, leech: w.leech });
+    if (w.mag && slot.clip <= 0) this.reload(h);
   }
+  // Flung through the air (shock grenade, scrap mine). Bosses and buildings stay put.
+  toss(u, tx, tz, T, H) {
+    if (u.kind === 'struct' || u.kind === 'cart' || BOSS(u) || (u.kind === 'mob' && !u.def.speed) || u.dead) return;
+    let x = tx, z = tz; for (let i = 0; i < 6 && !(wallDist(x, z) > 1.2 && this.nav.free(x, z)); i++) { x = (x + u.x) / 2; z = (z + u.z) / 2; }
+    u.toss = { sx: u.x, sz: u.z, tx: x, tz: z, t0: this.t, T, H }; u.dash = null; u.recall = 0; this.emit({ e: 'toss', id: u.id, x: u.x, z: u.z, tx: x, tz: z, T });
+  }
+  stepToss(u) { const q = u.toss, k = Math.min(1, (this.t - q.t0) / q.T); u.x = q.sx + (q.tx - q.sx) * k; u.z = q.sz + (q.tz - q.sz) * k; u.air = Math.sin(Math.PI * k) * q.H; if (k >= 1) { u.toss = null; u.air = 0; resolve(u, u.r, this.blocks); this.emit({ e: 'land', x: u.x, z: u.z }); } }
   shoot(src, target, a, p) {
     this.projs.push({ id: this.id++, type: 'shot', x: src.x + Math.cos(a) * 0.9, z: src.z + Math.sin(a) * 0.9, vx: Math.cos(a) * p.speed, vz: Math.sin(a) * p.speed, t: target, team: src.team, src, life: (p.range + 3) / p.speed + 0.25, born: this.t, ...p });
   }
@@ -455,6 +500,7 @@ export class Game {
     if (this.over) { this.projs.length = 0; return; }
     if (this.t >= this.nextVision) { this.nextVision = this.t + 0.1; this.updateVision(); }
     this.spawnStuff();
+    const fade = Math.exp(-dt * Math.LN2 / BASE_HEAL.halfLife); for (const b of this.bases) b.flow *= fade;
     for (const h of this.heroes) this.stepHero(h, dt);
     for (const s of this.structs) this.stepStruct(s, dt);
     for (const m of this.mobs) if (!m.dead) this.stepMob(m, dt);
@@ -500,7 +546,6 @@ export class Game {
     if (t >= this.nextRes) {
       this.nextRes = t + 2.2;
       if (this.pickups.filter((p) => p.type === 'res').length < 110) this.spawnResource();
-      if (this.pickups.filter((p) => p.type === 'token').length < 16 && Math.random() < 0.3) this.spawnToken();
       this.pickups = this.pickups.filter((p) => t - p.born < 150 || p.type === 'weapon');
     }
     if (t >= this.nextWeapon) {
@@ -523,11 +568,13 @@ export class Game {
       h.dead = false; this.place(h); this.recalcHp(h); h.hp = h.maxHp; h.stunUntil = 0; h.safeUntil = t + 1.5; h.shield = 0; h.target = 0;
       this.emit({ e: 'spawn', id: h.id, x: h.x, z: h.z });
     }
+    if (h.toss) { this.stepToss(h); h.prompt = null; return; }
+    if (h.reloadAt && t >= h.reloadAt) this.endReload(h);
     h.atkCd -= dt; h.dodgeCd = Math.max(0, h.dodgeCd - dt); h.ultCd = Math.max(0, h.ultCd - dt); h.useCd -= dt;
     this.giveXp(h, 2.2 * dt);
     let regen = 0.003 + this.bonus(h.team, 'farm') + (this.has(h, 'moss') ? 0.012 : 0);
     if (t - h.lastHurt < 4) regen *= 0.4;
-    if (dist(h, SPAWN[h.team]) < 18) regen += 0.13;
+    const home = this.base(h.team, 'main'); if (home.alive && dist(h, home) < BASE_HEAL.r) regen += this.healRate(h.team);
     h.hp = Math.min(h.maxHp, h.hp + h.maxHp * regen * dt);
     if (h.dash) return this.stepDash(h, dt);
     if (h.stunUntil > t) { h.recall = 0; return; }
@@ -564,8 +611,7 @@ export class Game {
       if (p.type === 'res') {
         const g = this.gain(h, p.res, p.n); if (!g) continue;
         p.n -= g; this.giveXp(h, g * 3); this.emit({ e: 'got', id: h.id, res: p.res, n: g, x: p.x, z: p.z }); if (p.n <= 0) this.pickups.splice(i, 1);
-      } else if (p.type === 'token') { h.tokens += p.n; this.giveXp(h, 12); this.emit({ e: 'got', id: h.id, res: 'token', n: p.n, x: p.x, z: p.z }); this.pickups.splice(i, 1); }
-      else if (!h.weapons[1]) this.takeWeapon(h, p);
+      } else if (!h.weapons[1]) this.takeWeapon(h, p);
     }
   }
   stepStruct(s, dt) {
@@ -599,6 +645,7 @@ export class Game {
   closest(m, R, skip) { let foe = null, bd = R; for (const u of this.foes(m, m.x, m.z, R)) { if (skip(u)) continue; const q = dist(u, m); if (q < bd) { bd = q; foe = u; } } return foe; }
   stepMob(m, dt) {
     const t = this.t, d = m.def; m.atkCd -= dt;
+    if (m.toss) return this.stepToss(m);
     if (m.stunUntil > t) return;
     const speed = d.speed * (m.slowUntil > t ? 1 - m.slow : 1), leader = m.leader ? this.hero(m.leader) : null;
     let foe = m.foe ? this.byId(m.foe) : null; if (foe && (foe.dead || foe.team === m.team || (m.team < 2 && !this.sees(m.team, foe)))) foe = null;
@@ -652,7 +699,7 @@ export class Game {
   stepCarts(dt) {
     for (const c of this.carts) {
       const m = this.base(c.team, 'main');
-      if (dist(c, m) < 12) { c.dead = true; this.addSupplies(c.team, c.load); this.emit({ e: 'cart', x: c.x, z: c.z, team: c.team, n: c.load }); for (const h of this.heroes) if (h.team === c.team) this.giveXp(h, 14); continue; }
+      if (dist(c, m) < 12) { c.dead = true; this.addSupplies(c.team, c.load); const from = this.base(c.team, c.from); if (from) from.flow += c.load; this.emit({ e: 'cart', x: c.x, z: c.z, team: c.team, n: c.load }); for (const h of this.heroes) if (h.team === c.team) this.giveXp(h, 14); continue; }
       this.walk(c, m.x, m.z, 5.4, dt);
     }
   }
@@ -696,14 +743,17 @@ export class Game {
     }
     this.zones = this.zones.filter((z) => z.until > t);
     for (const tr of this.traps) {
-      if (t < tr.arm || (tr.cool || 0) > t) continue;
+      if (t < tr.arm || tr.closed) continue;
       for (const u of this.foes(tr, tr.x, tr.z, 1.1)) {
         if (u.kind === 'struct' || u.team === 2) continue;
         const A = this.atk(tr.owner);
-        if (tr.type === 'spikes') { this.hurt(u, 90 + A * 0.8, tr.owner); this.slowed(u, 0.45, 2); tr.cool = t + 0.8; }
-        if (tr.type === 'snare') { this.stun(u, 1.8); this.hurt(u, 60 + A * 0.5, tr.owner); u.revealUntil = t + 4; this.emit({ e: 'bolt', x: tr.x, z: tr.z }); }
-        if (tr.type === 'mine') { this.emit({ e: 'boom', x: tr.x, z: tr.z, r: 4, look: 'rocket' }); for (const v of this.foes(tr, tr.x, tr.z, 4)) this.hurt(v, 230 + A * 1.8, tr.owner); }
-        if (--tr.hits <= 0) tr.until = 0;
+        if (tr.type === 'spikes') { // bear trap: the jaws close and hold
+          u.x = tr.x; u.z = tr.z; u.dash = null; this.stun(u, 1.8); this.hurt(u, 140 + A * 1.1, tr.owner); u.revealUntil = t + 3; tr.closed = 1; tr.until = t + 2.5; this.emit({ e: 'snap', id: tr.id, x: tr.x, z: tr.z });
+        }
+        if (tr.type === 'mine') {
+          this.emit({ e: 'boom', x: tr.x, z: tr.z, r: 4, look: 'mine' }); tr.until = 0;
+          for (const v of [...this.foes(tr, tr.x, tr.z, 4)]) { this.hurt(v, 230 + A * 1.8, tr.owner); if (v.dead || v.kind === 'struct') continue; const a = rnd(0, TAU), r = rnd(5, 9); this.toss(v, tr.x + Math.cos(a) * r, tr.z + Math.sin(a) * r, 0.8, 4); this.stun(v, 1.1); }
+        }
         break;
       }
     }
@@ -718,7 +768,7 @@ export class Game {
       const now = d.cap <= -1 ? 0 : d.cap >= 1 ? 1 : (d.owner === 0 && d.cap > 0) || (d.owner === 1 && d.cap < 0) ? 2 : d.owner;
       if (now !== d.owner) {
         d.owner = now; d.next = this.t + 6;
-        if (now < 2) { this.emit({ e: 'depot', all: 1, team: now, x: d.x, z: d.z }); for (const h of this.heroes) if (h.team === now && Math.hypot(h.x - d.x, h.z - d.z) < 6) { this.giveXp(h, 70); h.tokens++; } }
+        if (now < 2) { this.emit({ e: 'depot', all: 1, team: now, x: d.x, z: d.z }); for (const h of this.heroes) if (h.team === now && Math.hypot(h.x - d.x, h.z - d.z) < 6) { this.giveXp(h, 70); } }
       }
       if (d.owner < 2 && this.t >= d.next) {
         d.next = this.t + 12; this.addSupplies(d.owner, 2);
@@ -726,6 +776,8 @@ export class Game {
       }
     }
   }
+
+  doingCode(h) { const t = this.t; return h.toss ? 'air' : h.stunUntil > t ? 'stun' : h.reloadAt ? 'reload' : h.recall ? 'recall' : h.doing && h.doing.until > t ? h.doing.k : ''; }
 
   // ---------- what one player is allowed to know ----------
   init(me) {
@@ -736,10 +788,10 @@ export class Game {
   snapshot(me, events) {
     const R = 46, t = this.t, near = (u) => Math.abs(u.x - me.x) < R && Math.abs(u.z - me.z) < R, see = (u) => this.sees(me.team, u), f = (v) => Math.round(v * 100) / 100;
     const st = (u) => (u.stunUntil > t ? 1 : 0) | (u.slowUntil > t ? 2 : 0) | (u.shield > 0 && u.shieldUntil > t ? 4 : 0) | (u.cover >= 0 ? 8 : 0) | (u.buffs && this.has(u, 'mystic') ? 16 : 0)
-      | (u.stormUntil > t ? 32 : 0) | (u.recall ? 64 : 0) | (u.safeUntil > t ? 128 : 0) | (u.hasteUntil > t ? 256 : 0) | (u.buffs && this.has(u, 'fury') ? 512 : 0);
+      | (u.stormUntil > t ? 32 : 0) | (u.recall ? 64 : 0) | (u.safeUntil > t ? 128 : 0) | (u.hasteUntil > t ? 256 : 0) | (u.buffs && this.has(u, 'fury') ? 512 : 0) | (u.toss ? 1024 : 0);
     const u = [];
-    for (const h of this.heroes) if (!h.dead && see(h)) u.push([h.id, 0, f(h.x), f(h.z), f(h.face), Math.ceil(h.hp), Math.round(h.maxHp), st(h), h.lv, h.weapons[h.cur].id, h.shieldUntil > t ? Math.round(h.shield) : 0]);
-    for (const m of this.mobs) if (see(m) && (near(m) || m.team < 2 || m.camp)) u.push([m.id, 1, f(m.x), f(m.z), f(m.face), Math.ceil(m.hp), Math.round(m.maxHp), st(m), m.type, m.team, m.leader === me.id ? 1 : 0]);
+    for (const h of this.heroes) if (!h.dead && see(h)) u.push([h.id, 0, f(h.x), f(h.z), f(h.face), Math.ceil(h.hp), Math.round(h.maxHp), st(h), h.lv, h.weapons[h.cur].id, h.shieldUntil > t ? Math.round(h.shield) : 0, this.doingCode(h), f(h.air || 0)]);
+    for (const m of this.mobs) if (see(m) && (near(m) || m.team < 2 || m.camp)) u.push([m.id, 1, f(m.x), f(m.z), f(m.face), Math.ceil(m.hp), Math.round(m.maxHp), st(m), m.type, m.team, m.leader === me.id ? 1 : 0, f(m.air || 0)]);
     for (const c of this.carts) if (see(c)) u.push([c.id, 2, f(c.x), f(c.z), f(c.face), Math.ceil(c.hp), Math.round(c.maxHp), 0, c.team]);
     for (const s of this.structs) if (s.type === 'sentry' && near(s)) u.push([s.id, 3, f(s.x), f(s.z), 0, Math.ceil(s.hp), s.maxHp, 0, s.team]);
     const p = me.prompt;
@@ -752,20 +804,21 @@ export class Game {
     return { m: 's', t: f(t), u,
       p: this.projs.filter(near).map((q) => (q.type === 'lob' ? [q.id, f(q.sx), f(q.sz), 'lob_' + q.g, q.team, f(q.tx), f(q.tz), f((t - q.born) / q.life)] : [q.id, f(q.x), f(q.z), q.look, q.team, f(q.vx), f(q.vz)])),
       z: this.zones.filter(near).map((z) => [z.id, z.type, f(z.x), f(z.z), z.r, z.team, f(z.until - t)]),
-      k: this.pickups.filter(near).map((q) => [q.id, q.type === 'res' ? q.res : q.type === 'weapon' ? 'w_' + q.w : 'token', f(q.x), f(q.z), q.n || 1]),
-      tr: this.traps.filter((q) => near(q) && (q.team === me.team || Math.hypot(q.x - me.x, q.z - me.z) < 4.5)).map((q) => [q.id, q.type, f(q.x), f(q.z), q.team]),
+      k: this.pickups.filter(near).map((q) => [q.id, q.type === 'res' ? q.res : 'w_' + q.w, f(q.x), f(q.z), q.n || 1, q.bounty ? 1 : 0]),
+      tr: this.traps.filter((q) => near(q) && (q.team === me.team || Math.hypot(q.x - me.x, q.z - me.z) < 4.5)).map((q) => [q.id, q.type, f(q.x), f(q.z), q.team, q.closed ? 1 : 0]),
       d: this.depots.map((d) => [d.owner, f(d.cap)]),
       s: this.structs.filter((s) => s.base).map((s) => (s.dead ? -s.rebuilt : Math.max(1, Math.ceil(s.hp / s.maxHp * 1000)))),
-      b: this.bases.map((b) => (b.alive ? b.level : 0)),
-      tm: this.teams.map((x) => [x.kills, Math.floor(x.supplies), x.lost - x.bought, x.city]),
+      b: this.bases.map((b) => (b.alive ? b.level : 0)), bf: this.bases.map((b) => Math.round(b.flow)),
+      tm: this.teams.map((x, i) => [x.kills, Math.floor(x.supplies), x.lost - x.bought, x.city, Math.round(this.healRate(i) * 1000)]),
       boss: ['dragon', 'titan'].map((k) => { const c = this.camps.find((q) => q.type === k); return c.mob ? 0 : Math.ceil(c.at - t); }),
       sc: this.heroes.map((h) => [h.id, h.lv, h.k, h.d, h.a, h.dead ? Math.ceil(h.respawnAt - t) : 0, h.role, h.name, h.bot ? 1 : 0, Math.round(h.stats.dmg), Math.round(h.stats.heal), h.stats.build + h.stats.delivered]),
       me: {
         q: me.seq || 0, x: f(me.x), z: f(me.z), dead: me.dead, resp: me.dead ? f(me.respawnAt - t) : 0, respT: me.respawnTime || 0, sp: f(this.speed(me)), lock: me.dash || me.stunUntil > t ? 1 : 0,
         xp: Math.floor(me.xp), xpN: xpNeed(me.lv), dc: f(me.dodgeCd), dm: f(me.dodgeMax), uc: f(me.ultCd), um: f(me.ultMax),
-        res: RES.map((r) => Math.floor(me.res[r] + 0.001)), tok: me.tokens, w: me.weapons.map((w) => w && [w.id, Math.ceil(w.dur)]), cur: me.cur,
-        g: GADGET_IDS.map((g) => me.gadgets[g]), up: Object.values(me.up), buffs: Object.entries(me.buffs).filter(([, e]) => e > t).map(([b, e]) => [b, Math.ceil(e - t)]),
-        pr: p ? [p.text, p.need || ''] : null, recall: me.recall ? f(me.recall - t) : 0, cover: me.cover >= 0 ? 1 : 0, seen: this.teams[1 - me.team].vision.has(me.id) ? 1 : 0,
+        res: RES.map((r) => Math.floor(me.res[r] + 0.001)), w: me.weapons.map((w) => w && [w.id, Math.ceil(w.dur), w.clip, w.spare ?? -1]), cur: me.cur, rl: me.reloadAt ? [f(me.reloadAt - t), f(me.reloadT)] : 0,
+        items: me.items, tier: me.tier, bench: this.atBench(me) ? 1 : 0,
+        g: GADGET_IDS.map((g) => me.gadgets[g]), buffs: Object.entries(me.buffs).filter(([, e]) => e > t).map(([b, e]) => [b, Math.ceil(e - t)]),
+        pr: p ? [p.text, p.need || '', p.info || ''] : null, recall: me.recall ? f(me.recall - t) : 0, cover: me.cover >= 0 ? 1 : 0, seen: this.teams[1 - me.team].vision.has(me.id) ? 1 : 0,
       },
       ev: events.filter(canHear),
       over: this.over };

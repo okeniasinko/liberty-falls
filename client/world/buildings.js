@@ -43,18 +43,31 @@ const make = {
     const c = TC[t]; k.cyl(3.6, 4, 1, '#b5a88f', 0, 0.5, 0, 0, 0, 0, 16).cyl(2, 2.9, 5.2, '#f1e8d4', 0, 3.5, 0, 0, 0, 0, 16).torus(2.5, 0.16, c.a, 0, 4.2, 0, Math.PI / 2).torus(2.8, 0.16, c.a, 0, 2.4, 0, Math.PI / 2).cyl(2.7, 2.1, 0.5, wood, 0, 6.3, 0, 0, 0, 0, 14).box(1.1, 1.8, 0.3, wood, 0, 1.9, 2.75);
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; k.cyl(0.1, 0.1, 1.9, steel, Math.cos(a) * 1.8, 7.4, Math.sin(a) * 1.8, 0, 0, 0, 6); } roof(k, 2.6, 2, 8.4, c.roof, 8); for (const a of [0.9, 2.6, 4.7]) { const x = Math.cos(a) * 3.4, z = Math.sin(a) * 3.4; k.cyl(0.5, 0.6, 2, steel, x, 1.4, z); for (let j = 0; j < 4; j++) k.torus(0.56, 0.09, '#c98a4b', x, 0.9 + j * 0.42, z, Math.PI / 2, 0, 0, 6.283, 12); k.bar([x, 2.4, z], [x * 0.6, 4.5, z * 0.6], 0.07, dark, 5); } flag(k, t, 0, 10.2, 0, 0.8);
   },
-  mini(k, t) { const c = TC[t]; legs(k, 1.1, 2.3, '#e8842e'); k.cyl(0.95, 0.85, 0.3, dark, 0, 2.35, 0).cyl(0.5, 0.5, 0.25, c.b, 0, 2.6, 0); },
-  small(k, t) { const c = TC[t]; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; k.ball(0.45, i % 2 ? '#c7af82' : '#b59c70', Math.cos(a) * 1.05, 0.28, Math.sin(a) * 1.05, [1.1, 0.65, 1.1], 1); } k.box(1.5, 2, 1.5, '#7f8a73', 0, 1.2, 0).box(1.75, 0.3, 1.75, c.a, 0, 2.3, 0).box(0.5, 1, 0.1, '#e8c04a', 0, 1.1, 0.78); },
-  mage(k, t) { const c = TC[t]; k.cyl(1.5, 1.9, 0.9, '#b5a88f', 0, 0.45, 0, 0, 0, 0, 8).cyl(0.75, 1.25, 4.2, '#efe5d0', 0, 2.9, 0, 0, 0, 0, 8).cyl(1.5, 0.8, 0.6, wood, 0, 5.2, 0, 0, 0, 0, 8).torus(1.02, 0.1, c.a, 0, 2.6, 0, Math.PI / 2); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; k.add(new THREE.TorusGeometry(1, 0.13, 6, 8, 1.9), c.b, Math.cos(a) * 0.55, 5.9, Math.sin(a) * 0.55, 0, -a, 0.2); } for (let i = 0; i < 7; i++) k.ball(0.4, '#86ab35', Math.cos(i) * 1.6, 0.6 + (i % 3) * 0.3, Math.sin(i) * 1.6, 1, 1); },
-  volt(k, t) { const c = TC[t]; k.cyl(1.6, 2, 0.8, '#8c8a80', 0, 0.4, 0, 0, 0, 0, 8).cyl(0.6, 1, 4.6, steel, 0, 3, 0, 0, 0, 0, 10); for (let i = 0; i < 6; i++) k.torus(1 - i * 0.05, 0.13, i % 2 ? '#c98a4b' : c.a, 0, 1.3 + i * 0.6, 0, Math.PI / 2, 0, 0, 6.283, 14); k.cyl(1.05, 0.6, 0.4, dark, 0, 5.3, 0); for (let i = 0; i < 3; i++) { const a = i * 2.094; k.bar([Math.cos(a) * 1.6, 0.8, Math.sin(a) * 1.6], [Math.cos(a) * 0.7, 4, Math.sin(a) * 0.7], 0.09, c.b); } },
-  mid(k, t) { const c = TC[t]; k.cyl(2, 2.4, 1, '#a99d86', 0, 0.5, 0, 0, 0, 0, 8).cyl(1.4, 1.85, 4, '#e6dbc3', 0, 3, 0, 0, 0, 0, 8).cyl(2.2, 1.5, 0.7, wood, 0, 5.1, 0, 0, 0, 0, 8).torus(1.66, 0.13, c.a, 0, 3, 0, Math.PI / 2); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; k.box(0.5, 0.7, 0.3, wood2, Math.cos(a) * 2, 5.7, Math.sin(a) * 2, 0, -a + 1.571); k.box(0.3, 0.9, 0.12, dark, Math.cos(a + 0.39) * 1.72, 2.4, Math.sin(a + 0.39) * 1.72, 0, -a - 0.39 + 1.571); } flag(k, t, 0, 1, -2.2, 1.3); },
+  mini(k, t) { plinth(k, t, 1.7, 1.7); k.cyl(0.55, 0.7, 0.35, dark, 0, 2.2, 0, 0, 0, 0, 8); },
+  small(k, t) { for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; k.ball(0.42, i % 2 ? '#c7af82' : '#b59c70', Math.cos(a) * 1.45, 0.25, Math.sin(a) * 1.45, [1.15, 0.62, 1.05], 1); } plinth(k, t, 1.8, 1.5); k.cyl(0.6, 0.75, 0.3, dark, 0, 2, 0, 0, 0, 0, 8); },
+  mage(k, t) { // toxic tank: a glowing green vat with pipes
+    const c = TC[t]; k.cyl(1.7, 1.9, 0.6, '#8c8a80', 0, 0.3, 0, 0, 0, 0, 6).cyl(1.45, 1.6, 0.5, c.b, 0, 0.85, 0, 0, 0, 0, 6).cyl(0.95, 1.05, 3.4, '#dcd6c6', 0, 2.75, 0, 0, 0, 0, 8);
+    for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.4; k.box(0.5, 2.2, 0.12, '#9be64a', Math.cos(a) * 0.98, 2.7, Math.sin(a) * 0.98, 0, -a + 1.571).box(0.14, 3.2, 0.2, dark, Math.cos(a + 0.785) * 1.02, 2.7, Math.sin(a + 0.785) * 1.02, 0, -a); }
+    k.torus(1.06, 0.12, c.a, 0, 1.4, 0, Math.PI / 2).torus(1.06, 0.12, c.a, 0, 4.1, 0, Math.PI / 2).cyl(1.15, 0.75, 0.6, steel, 0, 4.7, 0, 0, 0, 0, 8).cyl(0.42, 0.55, 0.6, dark, 0, 5.3, 0, 0, 0, 0, 8);
+    k.bar([1.3, 0.9, 0.7], [1.15, 3.6, 0.55], 0.13, '#c98a4b', 6).bar([-1.25, 0.9, -0.6], [-1.1, 3.2, -0.5], 0.13, '#c98a4b', 6); for (let i = 0; i < 5; i++) k.ball(0.38, '#86ab35', Math.cos(i * 1.3) * 1.9, 0.5, Math.sin(i * 1.3) * 1.9, 1, 1); },
+  volt(k, t) { // tesla coil on a blocky capacitor base
+    const c = TC[t]; k.box(2.8, 0.7, 2.8, '#7b7970', 0, 0.35, 0).box(2.3, 0.6, 2.3, c.b, 0, 1, 0); for (const [x, z] of [[1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]]) k.box(0.6, 1.1, 0.6, '#5d6b78', x, 1.1, z).box(0.64, 0.14, 0.64, '#ffcf4d', x, 1.55, z);
+    k.cyl(0.55, 0.8, 4.3, steel, 0, 3.4, 0, 0, 0, 0, 10); for (let i = 0; i < 7; i++) k.torus(0.95 - i * 0.06, 0.12, i % 2 ? '#c98a4b' : '#e0a05a', 0, 1.8 + i * 0.52, 0, Math.PI / 2, 0, 0, 6.283, 14); k.cyl(1.2, 0.5, 0.35, dark, 0, 5.55, 0, 0, 0, 0, 12).torus(1.2, 0.09, c.a, 0, 5.6, 0, Math.PI / 2); },
+  mid(k, t) { // fortified pulse cannon
+    const c = TC[t]; k.box(4.4, 0.6, 4.4, '#8d877a', 0, 0.3, 0); plinth(k, t, 3.4, 3.9, 0.6); for (const [x, z] of [[1.75, 1.75], [-1.75, 1.75], [1.75, -1.75], [-1.75, -1.75]]) k.box(0.7, 0.7, 0.7, '#a59d8c', x, 4.65, z).box(0.76, 0.12, 0.76, c.a, x, 5.05, z);
+    flag(k, t, 1.75, 5.1, -1.75, 1.1); },
 };
-const headOf = { // swivelling weapon on top
-  mini: (k, t) => k.box(0.9, 0.6, 1, TC[t].a, 0, 0.3, 0).cyl(0.11, 0.11, 1.2, dark, 0, 0.35, 0.95, Math.PI / 2).ball(0.16, '#ff5a36', 0, 0.75, -0.2),
-  small: (k, t) => k.box(1, 0.6, 1.1, '#6f7a64', 0, 0.32, 0).cyl(0.1, 0.1, 1.5, dark, 0.22, 0.36, 1, Math.PI / 2).cyl(0.1, 0.1, 1.5, dark, -0.22, 0.36, 1, Math.PI / 2).box(1.1, 0.14, 1.2, TC[t].a, 0, 0.66, 0),
-  mid: (k, t) => k.cyl(0.95, 1.1, 0.8, steel, 0, 0.4, 0).cyl(0.34, 0.42, 2.3, dark, 0, 0.8, 1.2, Math.PI / 2 - 0.1).cyl(0.48, 0.48, 0.35, TC[t].a, 0, 0.9, 2.2, Math.PI / 2 - 0.1).cyl(0.1, 0.1, 1.4, steel, 0.75, 0.6, 1, Math.PI / 2).box(1.2, 0.5, 1, TC[t].a, 0, 1, -0.2),
+function plinth(k, t, w, h, y0 = 0) { // chunky turret base with team trim and hazard stripes
+  const c = TC[t]; k.box(w + 0.5, 0.35, w + 0.5, '#6d6a62', 0, y0 + 0.17, 0).box(w, h, w, '#a09a8c', 0, y0 + 0.35 + h / 2, 0).box(w + 0.14, 0.26, w + 0.14, c.a, 0, y0 + 0.35 + h - 0.13, 0).box(w + 0.1, 0.12, w + 0.1, c.b, 0, y0 + 0.35 + h * 0.45, 0);
+  for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) k.box(0.26, h + 0.1, 0.26, '#6d6a62', x * w / 2, y0 + 0.35 + h / 2, z * w / 2);
+  const n = 6; for (let i = 0; i < n; i++) for (const [sx, sz, ry] of [[0, 1, 0], [0, -1, 0], [1, 0, 1.571], [-1, 0, 1.571]]) { const o = -w / 2 + (i + 0.5) * w / n; k.box(w / n * 0.55, 0.28, 0.05, i % 2 ? '#e8c04a' : dark, sx ? sx * (w / 2 + 0.03) : o, y0 + 0.62, sz ? sz * (w / 2 + 0.03) : o, 0, ry, 0.6); }
+}
+const headOf = { // swivelling guns, after the blocky turret sheet
+  mini: (k, t) => { k.box(0.5, 0.5, 0.6, dark, 0, 0.2, 0).box(1.25, 0.85, 1.1, TC[t].a, 0, 0.75, 0).box(1.3, 0.16, 1.15, TC[t].b, 0, 1.2, 0); for (const [x, y] of [[-0.3, 0.55], [0.3, 0.55], [-0.3, 0.95], [0.3, 0.95]]) k.cyl(0.17, 0.17, 0.5, '#3d4650', x, y, 0.72, Math.PI / 2, 0, 0, 8).cone(0.13, 0.22, '#e8584a', x, y, 0.95, Math.PI / 2, 0, 0, 8); k.box(0.12, 0.6, 0.7, '#5d6b78', 0.7, 0.75, -0.1).box(0.12, 0.6, 0.7, '#5d6b78', -0.7, 0.75, -0.1); },
+  small: (k, t) => { k.box(0.5, 0.45, 0.5, dark, 0, 0.2, 0).box(1.1, 0.6, 1.2, '#6f7a64', 0, 0.65, 0).box(1.5, 0.9, 0.14, TC[t].a, 0, 0.7, 0.62).box(0.6, 0.14, 0.16, dark, 0, 0.85, 0.66); for (const x of [-0.26, 0.26]) k.cyl(0.1, 0.1, 1.6, dark, x, 0.6, 1.2, Math.PI / 2, 0, 0, 8).cyl(0.14, 0.14, 0.2, '#e8c04a', x, 0.6, 1.95, Math.PI / 2, 0, 0, 8); k.box(0.4, 0.45, 0.6, '#6e7d4f', 0.75, 0.55, -0.2); },
+  mid: (k, t) => { k.cyl(1.1, 1.3, 0.6, steel, 0, 0.3, 0, 0, 0, 0, 10).box(2, 1.2, 1.9, TC[t].a, 0, 1.1, -0.1).box(2.1, 0.2, 2, TC[t].b, 0, 1.75, -0.1).box(0.3, 1.1, 1.7, '#5d6b78', 1.15, 1.1, -0.1).box(0.3, 1.1, 1.7, '#5d6b78', -1.15, 1.1, -0.1).cyl(0.4, 0.48, 2.6, dark, 0, 1.1, 1.9, Math.PI / 2, 0, 0, 10).cyl(0.56, 0.56, 0.4, TC[t].glow, 0, 1.1, 3.2, Math.PI / 2, 0, 0, 12).cyl(0.13, 0.13, 1.6, steel, 0.6, 1.6, 1.3, Math.PI / 2, 0, 0, 6); },
 };
-const HEAD_Y = { mini: 2.7, small: 2.45, mid: 5.45 }, ORB = { mage: [6.3, 0.62], volt: [6.1, 0.75], power: [7.4, 0.95], main: [12, 1.15] };
+const HEAD_Y = { mini: 2.35, small: 2.15, mid: 4.85 }, ORB = { mage: [6.1, 0.62], volt: [6.35, 0.75], power: [7.4, 0.95], main: [12, 1.15] };
 
 export class Building {
   constructor(scene, s) {
@@ -71,6 +84,7 @@ export class Building {
   setLevel(n) { // prosperity: upgraded bases gain lanterns, gardens and scaffolds
     if (n <= this.level || n > 3) { this.level = n || this.level; return; } this.level = n;
     const k = new Kit(), t = this.s.team, R = this.s.r + 1.1;
+    if (this.s.r < 4) { const w = { mini: 1.7, small: 1.8, mid: 3.4 }[this.s.type] || 2.2, y = this.s.type === 'mid' ? 2.4 : 1.1; for (let i = 0; i < n - 1; i++) for (const [sx, sz, ry] of [[0, 1, 0], [0, -1, 3.14], [1, 0, 1.571], [-1, 0, -1.571]]) { const x = sx * (w / 2 + 0.06), z = sz * (w / 2 + 0.06), yy = y + i * 0.32; k.box(0.5, 0.13, 0.06, '#ffcf4d', x + (sz ? -0.18 : 0), yy, z + (sx ? 0.18 : 0), 0, ry, 0.6).box(0.5, 0.13, 0.06, '#ffcf4d', x + (sz ? 0.18 : 0), yy, z + (sx ? -0.18 : 0), 0, ry, -0.6); } const m = k.mesh(); this.g.add(m); m.visible = !this.dead; return; } // gold chevrons, one per level
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + n * 0.5, x = Math.cos(a) * R, z = Math.sin(a) * R; if (n === 2) { k.cyl(0.07, 0.09, 1.9, wood, x, 0.95, z, 0, 0, 0, 6).box(0.36, 0.42, 0.36, '#ffdf8a', x, 2, z).cone(0.36, 0.3, TC[t].roof, x, 2.35, z, 0, 0.785, 0, 4); } else { k.box(1, 0.4, 0.6, wood2, x, 0.2, z, 0, -a); for (let j = -1; j < 2; j++) k.ball(0.26, ['#86ab35', '#f39a8b', '#a3c548'][j + 1], x + Math.cos(a + 1.57) * j * 0.3, 0.55, z + Math.sin(a + 1.57) * j * 0.3, 1, 1); } }
     const m = k.mesh(); this.g.add(m); m.visible = !this.dead;
   }
